@@ -663,7 +663,26 @@
   translate: 0 -50%;
 }
 
-/* ── 13. MOVIMIENTO REDUCIDO (salvo que Ajustes fuerce las animaciones) ── */
+/* ── 13. FLECHA DE VOLVER (MODO CHARLA) Y DIVISOR SUPERIOR DEL NAV ────── */
+.sidebar .sidebar-volver-chat {
+  display: none;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+}
+
+body.en-charla .sidebar .sidebar-volver-chat {
+  display: inline-flex;
+}
+
+/* Sin la línea de arriba de la píldora de navegación */
+.sidebar .sidebar-divider:has(+ .sidebar-nav),
+.sidebar .sidebar-divider:has(+ .sidebar-volver-chat) {
+  display: none;
+}
+
+/* ── 14. MOVIMIENTO REDUCIDO (salvo que Ajustes fuerce las animaciones) ── */
 @media (prefers-reduced-motion: reduce) {
 
   html:not(.force-motion) .sidebar *,

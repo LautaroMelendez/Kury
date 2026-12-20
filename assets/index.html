@@ -9,62 +9,6 @@
   <link rel="stylesheet" href="polish.css"> <!-- pulido UI: borrar esta línea para volver al diseño anterior -->
   <link rel="stylesheet" href="sidebar.css"> <!-- barra lateral (debe ir después de polish.css) -->
   <link rel="stylesheet" href="dashboard.css"> <!-- panel Dashboard: asistente + cards (debe ir después de sidebar.css) -->
-  <style>
-    /* Comprobante adjunto en el asistente (se envía junto con el texto al tocar Enviar) */
-    .db-adjunto { display: flex; align-items: center; gap: 8px; align-self: stretch; margin: 0 0 8px; padding: 6px 8px;
-      border: 1px solid rgba(255,255,255,.12); border-radius: 10px; background: rgba(255,255,255,.05);
-      font-size: 12px; color: rgba(255,255,255,.75); }
-    .db-adjunto[hidden] { display: none; }
-    .db-adjunto img { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; flex: none; }
-    .db-adjunto span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .db-adjunto button { background: none; border: 0; color: inherit; cursor: pointer; font-size: 14px; padding: 2px 6px; }
-    /* Modo charla: el asistente ocupa toda la página y muestra solo preguntas y respuestas */
-    .db-chat-barra, .db-chat-log { display: none; }
-    #panel-dashboard.db-chat .db-grid,
-    #panel-dashboard.db-chat .db-asist-estado,
-    #panel-dashboard.db-chat .db-asist-sugs,
-    #panel-dashboard.db-chat .db-asist-resp { display: none !important; }
-    #panel-dashboard.db-chat .db-split { display: flex !important; }
-    #panel-dashboard.db-chat .db-asistente { flex: 1; width: 100%; max-width: none; display: flex; flex-direction: column;
-      justify-content: flex-start; height: calc(100vh - 125px); min-height: 320px; }
-    /* El logo pensante queda chico en la esquina (la animación la hace chatEntrar/chatSalir) */
-    .db-orb-mover { display: contents; }
-    #panel-dashboard.db-chat .db-asistente { position: relative; }
-    #panel-dashboard.db-chat .db-asist-cabeza { display: block !important; position: absolute; top: 0; left: 0; right: auto; width: 0; height: 0;
-      margin: 0; padding: 0; overflow: visible; z-index: 3; pointer-events: none; }
-    #panel-dashboard.db-chat .db-orb-mover { display: block; position: absolute; top: 6px; left: 0;
-      transform-origin: top left; transform: scale(var(--orb-s, .22)); }
-    #panel-dashboard.db-chat .db-orb-wrap { margin: 0 !important; }
-    /* Barra de 100 px: el logo (72 px) queda con 14 px de aire arriba, abajo y a la izquierda (igual que el ↻ a la derecha) */
-    #panel-dashboard.db-chat .db-chat-barra { display: flex; align-items: center; justify-content: flex-end; gap: 8px;
-      box-sizing: border-box; height: 100px; padding: 0 14px; margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,.08); align-self: stretch; }
-    /* Flecha de volver: en la sidebar, encima de la píldora (posición absoluta: no mueve la navegación) */
-    .sidebar .sidebar-volver-chat { display: none; position: absolute; left: 50%; transform: translateX(-50%); z-index: 5; }
-    body.en-charla .sidebar .sidebar-volver-chat { display: inline-flex; }
-    .db-chat-icono { width: 34px; height: 34px; flex: none; display: inline-flex; align-items: center; justify-content: center;
-      border-radius: 50%; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04);
-      color: rgba(255,255,255,.8); cursor: pointer; padding: 0; transition: background .2s, color .2s; }
-    .db-chat-icono:hover { background: rgba(255,255,255,.1); color: #fff; }
-    .db-chat-icono svg { width: 16px; height: 16px; }
-    /* Sin la línea de arriba de la píldora de navegación */
-    .sidebar .sidebar-divider:has(+ .sidebar-nav), .sidebar .sidebar-divider:has(+ .sidebar-volver-chat) { display: none; }
-    #panel-dashboard.db-chat .db-chat-log { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0;
-      overflow-y: auto; padding: 6px 2px 12px; align-self: stretch; }
-    .db-msg { max-width: 78%; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.45;
-      white-space: pre-wrap; overflow-wrap: anywhere; color: rgba(255,255,255,.92); }
-    .db-msg-yo { align-self: flex-end; background: rgba(120,110,255,.22); border: 1px solid rgba(140,130,255,.35); border-bottom-right-radius: 4px; }
-    .db-msg-bot { align-self: flex-start; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); border-bottom-left-radius: 4px; }
-    .db-msg img { display: block; max-width: 200px; max-height: 200px; border-radius: 8px; margin-bottom: 6px; }
-    .db-msg-pensando { opacity: .6; font-style: italic; }
-    /* Flechita de las sugerencias: abre la charla (solo el ícono, sin círculo) */
-    .db-sug-abrir { background: none; border: 0; padding: 6px; margin: 0; cursor: pointer; display: inline-flex; align-items: center;
-      color: rgba(255,255,255,.6); transition: color .2s, transform .2s; }
-    .db-sug-abrir:hover { color: #fff; transform: translateX(2px); }
-    .db-sug-abrir svg { width: 18px; height: 18px; }
-    /* Micrófono grabando */
-    .db-asist-mic.grabando { color: #ff5c5c; animation: dbGrabando 1s ease-in-out infinite; }
-    @keyframes dbGrabando { 50% { opacity: .35; } }
-  </style>
   <link rel="stylesheet" href="itinerario-extra.css"> <!-- Itinerario con fechas + card de cumplimiento (debe ir al final) -->
   <link rel="stylesheet" href="cursos.css"> <!-- Cursos: carpetas, vista de curso y Modo Aula -->
   <link rel="stylesheet" href="anotador.css"> <!-- Anotador de cursos (acoplado y desacoplado) -->
@@ -1151,6 +1095,75 @@
               </div>
             </section>
 
+            <section class="aj-section" id="aj-sync-section">
+              <div class="aj-sec-head">
+                <div>
+                  <div class="aj-sec-title">Cuenta y sincronización</div>
+                  <div class="aj-sec-sub">Sincronizá perfil, notas, tareas, itinerario, accesos, cursos y entradas entre tus dispositivos</div>
+                </div>
+                <span class="sync-pill" id="sync-badge" data-estado="off">
+                  <i class="sync-dot" aria-hidden="true"></i>
+                  <span id="sync-badge-txt">Sin conectar</span>
+                </span>
+              </div>
+
+              <div id="sync-form-wrap">
+                <div class="sync-form-grid">
+                  <div class="sync-field">
+                    <label for="sync-url">Project URL</label>
+                    <input type="text" id="sync-url" value="https://wtxqxpvhjhnwyksqgxfr.supabase.co" placeholder="https://xxxx.supabase.co" autocomplete="off">
+                  </div>
+                  <div class="sync-field">
+                    <label for="sync-anon-key">Clave pública (anon)</label>
+                    <input type="password" id="sync-anon-key" placeholder="eyJhbGci... (API Keys → Legacy anon)" autocomplete="off">
+                  </div>
+                  <div class="sync-field">
+                    <label for="sync-email">Email de Supabase</label>
+                    <input type="email" id="sync-email" placeholder="lautaromelendez19@gmail.com" autocomplete="username">
+                  </div>
+                  <div class="sync-field">
+                    <label for="sync-password">Contraseña</label>
+                    <input type="password" id="sync-password" placeholder="Usuario de Authentication → Users" autocomplete="current-password"
+                      onkeydown="if(event.key==='Enter'){event.preventDefault();window.SyncUI&&SyncUI.login();}">
+                  </div>
+                </div>
+                <div class="sync-actions-row">
+                  <span class="sync-note">Tus contraseñas (<code>passwords.enc</code>), la apariencia y Finanzas quedan solo en este equipo.</span>
+                  <button type="button" class="panel-action-btn" id="sync-btn-login" onclick="window.SyncUI&&SyncUI.login()">Conectar y sincronizar</button>
+                </div>
+              </div>
+
+              <div id="sync-connected-wrap" hidden>
+                <div class="aj-info-grid">
+                  <div class="aj-stat-box">
+                    <span class="aj-stat-label">Cuenta conectada</span>
+                    <span class="aj-stat-val" id="sync-user-email">—</span>
+                  </div>
+                  <div class="aj-stat-box">
+                    <span class="aj-stat-label">Última sincronización</span>
+                    <span class="aj-stat-val" id="sync-last-time">Nunca</span>
+                  </div>
+                  <div class="aj-stat-box">
+                    <span class="aj-stat-label">Último resultado</span>
+                    <span class="aj-stat-val" id="sync-last-stats">—</span>
+                  </div>
+                  <div class="aj-stat-box">
+                    <span class="aj-stat-label">Módulos sincronizados</span>
+                    <span class="aj-stat-val">Perfil · Notas · Tareas · Itinerario · Accesos · Cursos · Entradas</span>
+                  </div>
+                </div>
+                <div class="sync-actions-row">
+                  <span class="sync-note">Tus contraseñas cifradas (<code>passwords.enc</code>), la apariencia y Finanzas quedan solo en este equipo.</span>
+                  <div class="aj-sec-tools">
+                    <button type="button" class="btn-secondary" id="sync-btn-logout" onclick="window.SyncUI&&SyncUI.logout()">Cerrar sesión</button>
+                    <button type="button" class="panel-action-btn" id="sync-btn-now" onclick="window.SyncUI&&SyncUI.sincronizarAhora(false)">Sincronizar ahora</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="aj-feedback" id="sync-feedback"></div>
+            </section>
+
             <section class="aj-section">
               <div class="aj-sec-head">
                 <div>
@@ -2043,6 +2056,7 @@
       } else {
         dbTxt('aj-storage-info', `Esquema v${schVer} · modo navegador`);
       }
+      if (window.SyncUI) SyncUI.refrescarEstado();
     }
 
     function abrirCarpetaDatos() {
@@ -3774,6 +3788,7 @@
         renderDashboard();
 
         if (res.migrated && raw) guardarTodo();
+        if (window.SyncUI) SyncUI.autoSyncInicio();
       };
 
       if (window.pywebview) {
@@ -3788,6 +3803,52 @@
 
     let _iniciado = false;
     let _cargando = false;
+
+    window.__aplicarDatosSync = function (d) {
+      if (!d || typeof d !== 'object') return false;
+      if (typeof _noteSaveTimer !== 'undefined' && _noteSaveTimer !== null) return false;
+
+      const prev = datos || {};
+      const localKeys = ['fondo', 'apariencia', 'sidebarCollapsed', 'forzarAnimaciones',
+                         'entradaActiva', 'canalUpdate', 'finPlan', 'finCuotas', 'finSuscripciones', '_local'];
+      const next = Object.assign({}, d);
+      localKeys.forEach(k => {
+        if (!(k in next) && (k in prev)) next[k] = prev[k];
+      });
+
+      _cargando = true;
+      if (window.Store) Store.setSavingEnabled(false);
+      try {
+        datos = next;
+        if (window.Store) Store.replaceAll(datos, { persist: false });
+        shortcuts = shortcutsNormalizar(datos.shortcuts || { secciones: [] });
+        notes = notesNormalizar(datos.notes || []);
+        tasks = tasksNormalizar(datos.tasks || { todo: [], doing: [], done: [] });
+        itinerario = itinNormalizar(datos.itinerario || { items: [[], [], [], [], [], [], []], eventos: [], checks: {}, inicio: '' });
+        entradas = Array.isArray(datos.entradas) ? datos.entradas : [];
+        cursos = cursosNormalizar(datos.cursos || { carpetas: [], ultimo: null });
+
+        if (notes.length > 0 && !noteBuscar(activeNoteId)) {
+          activeNoteId = notesOrdenadas()[0].id;
+        } else if (notes.length === 0) {
+          activeNoteId = null;
+        }
+      } finally {
+        _cargando = false;
+        if (window.Store) Store.setSavingEnabled(true);
+      }
+
+      renderAccesos();
+      renderNotes();
+      setEditor(noteBuscar(activeNoteId));
+      renderTasks();
+      renderItinerario();
+      if (typeof cursoAulaId === 'undefined' || !cursoAulaId) renderCursos();
+      renderHistorialEntradas();
+      renderDashboard();
+      if (document.getElementById('panel-ajustes')?.classList.contains('visible')) cargarInfoAjustes();
+      return true;
+    };
 
     // Arranque a prueba de carreras: arranca una sola vez, apenas la API de Python esté lista
     let _arrancado = false;
@@ -10521,6 +10582,7 @@
       document.getElementById('update-toast').style.display = 'none';
     }
   </script>
+  <script src="sync.js"></script>
 
 </body>
 

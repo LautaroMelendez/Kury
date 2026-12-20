@@ -13,6 +13,7 @@ import re
 import subprocess
 import urllib.request
 import webbrowser
+import supabase_sync
 
 try:
     import truststore
@@ -663,6 +664,13 @@ class Api:
         self._anotador_lock = threading.Lock()
         self._anotador_estado = None
         self._anotador_geom_timer = None
+        self._sync = supabase_sync.SupabaseSync(
+            data_dir_fn=user_data_dir,
+            data_path_fn=data_path,
+            atomic_write_fn=_atomic_write,
+            keyring_service=KEYRING_SERVICE,
+            on_bg_result=self._on_sync_bg_result,
+        )
 
     def log_js(self, msg):
         logging.info('JS: %s', msg)
@@ -670,6 +678,7 @@ class Api:
     def guardar(self, datos):
         try:
             _atomic_write(data_path(), json.dumps(datos, ensure_ascii=False, indent=2).encode('utf-8'))
+            self._sync.schedule_sync(delay=3.0)
             return True
         except Exception as e:
             print('Error al guardar:', e)
@@ -684,6 +693,29 @@ class Api:
         except Exception as e:
             print('Error al cargar:', e)
         return None
+
+    # ── SINCRONIZACIÓN (SUPABASE) ────────────────────────────────────────────
+
+    def _on_sync_bg_result(self, res):
+        if not self._window:
+            return
+        try:
+            payload = json.dumps(res, ensure_ascii=False)
+            _eval_async(self._window, f'window.__onSyncResult && window.__onSyncResult({payload})')
+        except Exception:
+            pass
+
+    def sync_estado(self):
+        return self._sync.get_status()
+
+    def sync_login(self, url, anon_key, email, password):
+        return self._sync.login(url, anon_key, email, password)
+
+    def sync_ahora(self):
+        return self._sync.sync_now()
+
+    def sync_logout(self):
+        return self._sync.logout()
 
     # ── WINDOWS HELLO ────────────────────────────────────────────────────────
 

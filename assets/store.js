@@ -14,16 +14,12 @@
 
   const SYNC_KEYS = [
     'nombre',
-    'apariencia',
     'shortcuts',
     'notes',
     'tasks',
     'itinerario',
     'entradas',
-    'cursos',
-    'finPlan',
-    'finCuotas',
-    'finSuscripciones'
+    'cursos'
   ];
 
   const LOCAL_KEYS = [
