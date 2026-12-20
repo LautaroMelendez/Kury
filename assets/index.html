@@ -2098,7 +2098,7 @@
       if (!window.pywebview?.api?.check_update) return ajFeedback('Disponible solo en la app de escritorio.', 'err');
       const canal = obtenerCanalUpdate();
       ajFeedback(`Buscando actualizaciones (${canal === 'beta' ? 'canal Beta' : 'canal Estable'})…`, '');
-      window.pywebview.api.check_update(canal).then(data => {
+      window.pywebview.api.check_update(canal, true).then(data => {
         if (data && data.hay_update) {
           mostrarUpdateToast(data);
           ajFeedback(`Nueva versión disponible: v${data.version_nueva}.`, 'ok');
@@ -10520,16 +10520,15 @@
   </script>
   
   <!-- TOAST AUTO-UPDATE -->
-  <div id="update-toast" style="display:none;position:fixed;bottom:24px;right:24px;z-index:9999;background:rgba(24,24,34,0.96);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid var(--line-2);border-radius:var(--r-lg);padding:16px 18px;max-width:340px;box-shadow:0 16px 40px rgba(0,0,0,0.45)">
+  <div id="update-toast" style="display:none;position:fixed;bottom:24px;right:24px;z-index:9999;box-sizing:border-box;background:rgba(24,24,34,0.96);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid var(--line-2);border-radius:var(--r-lg);padding:16px 18px;max-width:340px;box-shadow:0 16px 40px rgba(0,0,0,0.45)">
     <div style="display:flex;align-items:flex-start;gap:12px">
       <div style="width:32px;height:32px;border-radius:9px;background:rgba(255,255,255,0.08);border:1px solid var(--line);color:var(--text);display:grid;place-items:center;flex-shrink:0">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
       </div>
       <div style="flex:1;min-width:0">
         <div style="font-size:13.5px;font-weight:650;color:var(--text);margin-bottom:2px">Nueva versión disponible</div>
-        <div style="font-size:12px;color:var(--text-2);margin-bottom:6px;font-variant-numeric:tabular-nums" id="update-version-text"></div>
-        <div style="font-size:11.5px;color:var(--text-3);margin-bottom:10px;white-space:pre-line;line-height:1.45" id="update-novedades"></div>
-        <div style="font-size:12px;color:#f39c12;margin-bottom:8px" id="update-estado"></div>
+        <div style="font-size:12px;color:var(--text-2);margin-bottom:10px;font-variant-numeric:tabular-nums" id="update-version-text"></div>
+        <div style="display:none;font-size:12px;color:#f39c12;margin-bottom:10px;line-height:1.4;overflow-wrap:anywhere" id="update-estado"></div>
         <div style="display:flex;gap:8px" id="update-botones">
           <button type="button" class="btn-primary" onclick="instalarUpdate()" style="height:30px;padding:0 14px;font-size:12px">Actualizar ahora</button>
           <button type="button" class="btn-secondary" onclick="cerrarUpdateToast()" style="height:30px;padding:0 12px;font-size:12px">Después</button>
@@ -10549,8 +10548,9 @@
       };
       const tagBeta = data.channel === 'beta' ? ' (Beta)' : '';
       document.getElementById('update-version-text').textContent = `v${data.version_actual} → v${data.version_nueva}${tagBeta}`;
-      document.getElementById('update-novedades').textContent = data.novedades || '';
-      document.getElementById('update-estado').textContent = '';
+      const est = document.getElementById('update-estado');
+      est.textContent = '';
+      est.style.display = 'none';
       document.getElementById('update-botones').style.display = 'flex';
       document.getElementById('update-toast').style.display = 'block';
     }
@@ -10559,7 +10559,7 @@
       if (!window.pywebview) return;
       setTimeout(() => {
         const canal = (typeof obtenerCanalUpdate === 'function') ? obtenerCanalUpdate() : 'stable';
-        window.pywebview.api.check_update(canal).then(data => {
+        window.pywebview.api.check_update(canal, false).then(data => {
           if (!data || !data.hay_update) return;
           mostrarUpdateToast(data);
         }).catch(() => {});
@@ -10569,10 +10569,15 @@
     function instalarUpdate() {
       if (!_updateMeta.url || !window.pywebview) return;
       document.getElementById('update-botones').style.display = 'none';
-      document.getElementById('update-estado').textContent = 'Descargando y verificando SHA-256… Kury se reiniciará sola.';
+      const est = document.getElementById('update-estado');
+      est.textContent = 'Descargando y verificando SHA-256… Kury se reiniciará sola.';
+      est.style.display = 'block';
       window.pywebview.api.instalar_update(_updateMeta.url, _updateMeta.sha256, _updateMeta.kind).then(r => {
-        if (r && !r.ok) {
-          document.getElementById('update-estado').textContent = 'No se pudo actualizar: ' + r.error;
+        if (r && r.ok && r.abrio_navegador) {
+          cerrarUpdateToast();
+        } else if (r && !r.ok) {
+          est.textContent = 'No se pudo actualizar: ' + r.error;
+          est.style.display = 'block';
           document.getElementById('update-botones').style.display = 'flex';
         }
       });

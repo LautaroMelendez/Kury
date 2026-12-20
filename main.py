@@ -53,7 +53,7 @@ LEGACY_NAMES    = ('MiDashboard', 'MiWorkspace')
 KEYRING_SERVICE = APP_NAME
 KEYRING_USER    = 'passwords_key'
 
-APP_VERSION     = '1.1.0'
+APP_VERSION     = '1.1.1'
 UPDATE_REPO     = 'LautaroMelendez/Kury'  # usuario/repositorio de GitHub donde publicás las versiones
 BACKUP_MAX      = 10
 
@@ -1418,8 +1418,12 @@ class Api:
         except Exception as e:
             return None, str(e)
 
-    def check_update(self, canal='stable'):
+    def check_update(self, canal='stable', manual=False):
         try:
+            # En modo codigo fuente (py main.py) no mostrar aviso automatico al iniciar
+            if not getattr(sys, 'frozen', False) and not manual:
+                return {'hay_update': False, 'modo_fuente': True, 'version_actual': APP_VERSION}
+
             canal_norm = 'beta' if str(canal or '').lower() == 'beta' else 'stable'
             base = f'https://github.com/{UPDATE_REPO}/releases'
             urls = [f'{base}/latest/download/latest.json']
@@ -1461,10 +1465,45 @@ class Api:
                 'download_url': dl_url,
                 'sha256': sha256,
                 'kind': kind,
+                'modo_fuente': not getattr(sys, 'frozen', False),
             }
         except Exception as e:
             logging.warning('check_update excepcion: %s', e)
             return {'hay_update': False, 'error': str(e), 'version_actual': APP_VERSION}
+
+    @staticmethod
+    def _env_limpio_pyinstaller():
+        """Construye un entorno limpio sin variables internas de PyInstaller para evitar
+        errores de DLL o validacion de directorio al relanzar la app actualizada."""
+        env = {}
+        meipass = getattr(sys, '_MEIPASS', '') or ''
+        meipass_norm = os.path.normcase(os.path.normpath(meipass)) if meipass else ''
+        for k, v in os.environ.items():
+            ku = k.upper()
+            if ku.startswith('_PYI_') or ku in ('_MEIPASS2', 'PYINSTALLER_RESET_ENVIRONMENT'):
+                continue
+            if meipass_norm and ku in ('TCL_LIBRARY', 'TK_LIBRARY', 'SSL_CERT_FILE'):
+                try:
+                    if os.path.normcase(os.path.normpath(v)).startswith(meipass_norm):
+                        continue
+                except Exception:
+                    pass
+            if ku == 'PATH' and meipass_norm:
+                partes = []
+                for p in v.split(os.pathsep):
+                    if not p:
+                        continue
+                    try:
+                        if os.path.normcase(os.path.normpath(p)).startswith(meipass_norm):
+                            continue
+                    except Exception:
+                        pass
+                    partes.append(p)
+                env[k] = os.pathsep.join(partes)
+            else:
+                env[k] = v
+        env['PYINSTALLER_RESET_ENVIRONMENT'] = '1'
+        return env
 
     def instalar_update(self, url, expected_sha256='', kind='installer'):
         """Descarga el instalador o ejecutable desde GitHub Releases, valida SHA-256 y actualiza."""
@@ -1476,7 +1515,7 @@ class Api:
 
             if not getattr(sys, 'frozen', False) or not url.lower().endswith('.exe'):
                 webbrowser.open(url)
-                return {'ok': True}
+                return {'ok': True, 'abrio_navegador': True}
 
             upd_dir = os.path.join(user_data_dir(), 'updates')
             os.makedirs(upd_dir, exist_ok=True)
@@ -1506,15 +1545,27 @@ class Api:
                 return {'ok': False, 'error': 'La verificacion SHA-256 fallo (descarga corrupta)'}
 
             exe_actual = sys.executable
+            dir_actual = os.path.dirname(exe_actual)
             local_appdata = os.environ.get('LOCALAPPDATA') or ''
             exe_instalado = os.path.join(local_appdata, 'Programs', APP_NAME, f'{APP_NAME}.exe') if local_appdata else exe_actual
+            dir_instalado = os.path.dirname(exe_instalado)
             pid = os.getpid()
             bat = os.path.join(upd_dir, '_actualizar.bat')
 
+            limpiar_env = (
+                '@echo off\n'
+                'set "_PYI_APPLICATION_HOME_DIR="\n'
+                'set "_PYI_ARCHIVE_FILE="\n'
+                'set "_PYI_PARENT_PROCESS_LEVEL="\n'
+                'set "_PYI_SPLASH_IPC="\n'
+                'set "_MEIPASS2="\n'
+                'set "PYINSTALLER_RESET_ENVIRONMENT=1"\n'
+            )
+
             if es_instalador:
                 bat_code = (
-                    '@echo off\n'
-                    'set n=0\n'
+                    limpiar_env
+                    + 'set n=0\n'
                     ':waitpid\n'
                     f'tasklist /FI "PID eq {pid}" 2>nul | find /I "{pid}" >nul\n'
                     'if not errorlevel 1 (\n'
@@ -1522,19 +1573,21 @@ class Api:
                     '  set /a n+=1\n'
                     '  if %n% lss 25 goto waitpid\n'
                     ')\n'
+                    'ping -n 3 127.0.0.1 >nul\n'
                     f'"{destino}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /SP-\n'
+                    'ping -n 2 127.0.0.1 >nul\n'
                     f'if exist "{exe_instalado}" (\n'
-                    f'  start "" "{exe_instalado}"\n'
+                    f'  start "" /D "{dir_instalado}" "{exe_instalado}"\n'
                     ') else (\n'
-                    f'  start "" "{exe_actual}"\n'
+                    f'  start "" /D "{dir_actual}" "{exe_actual}"\n'
                     ')\n'
                     f'del /f /q "{destino}" >nul 2>&1\n'
                     'del "%~f0"\n'
                 )
             else:
                 bat_code = (
-                    '@echo off\n'
-                    'set n=0\n'
+                    limpiar_env
+                    + 'set n=0\n'
                     ':loop\n'
                     'ping -n 2 127.0.0.1 >nul\n'
                     f'move /y "{destino}" "{exe_actual}" >nul 2>&1\n'
@@ -1543,7 +1596,8 @@ class Api:
                     'if %n% lss 40 goto loop\n'
                     'exit\n'
                     ':listo\n'
-                    f'start "" "{exe_actual}"\n'
+                    'ping -n 2 127.0.0.1 >nul\n'
+                    f'start "" /D "{dir_actual}" "{exe_actual}"\n'
                     'del "%~f0"\n'
                 )
 
@@ -1551,7 +1605,14 @@ class Api:
                 f.write(bat_code)
 
             logging.info('Lanzando actualizacion (%s) desde %s', 'instalador' if es_instalador else 'portable', destino)
-            subprocess.Popen(['cmd', '/c', bat], creationflags=0x08000000, close_fds=True)
+            env_limpio = self._env_limpio_pyinstaller()
+            subprocess.Popen(
+                ['cmd', '/c', bat],
+                cwd=upd_dir,
+                env=env_limpio,
+                creationflags=0x08000000 | 0x00000200,
+                close_fds=True,
+            )
             threading.Timer(0.9, lambda: os._exit(0)).start()
             if self._window:
                 self._window.destroy()
