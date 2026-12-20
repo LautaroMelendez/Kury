@@ -1,0 +1,31 @@
+# Datos personales y credenciales (NUNCA subir a GitHub)
+datos.json
+datos.json.tmp
+passwords.enc
+passwords.json
+passwords.json.migrated
+finanzas_sync.json
+finanzas_cache.json
+anotador_geom.json
+*respaldo*.json
+*.enc
+*.bak
+*.migrated
+*.xlsx
+*.xls
+*.log
+
+# Carpetas locales y artefactos generados
+backgrounds/
+backups/
+webview_data/
+updates/
+dist/
+build/
+__pycache__/
+*.pyc
+*.pyo
+*.exe
+*.tmp
+.DS_Store
+Thumbs.db

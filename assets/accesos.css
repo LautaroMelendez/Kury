@@ -1,0 +1,318 @@
+/* ═════════════════════════════════════════════════════════════════════════
+   ACCESOS DIRECTOS — Opción B: íconos flotantes minimalistas directamente
+   sobre el fondo, sin cajas contenedoras ni bordes laterales de color.
+   Usa exclusivamente tokens de polish.css.
+   ═════════════════════════════════════════════════════════════════════════ */
+
+#panel-accesos .panel-header { flex-wrap: wrap; row-gap: 10px; }
+#panel-accesos .sc-head-left { display: flex; align-items: baseline; min-width: 0; flex: 1 1 auto; }
+#panel-accesos .sc-head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#panel-accesos #sc-search { width: 210px; }
+
+/* Secciones abiertas directo sobre el wallpaper (SIN caja envolvente) */
+#panel-accesos .sc-section {
+  --c: var(--accent);
+  margin-bottom: 26px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+#panel-accesos .sc-section.is-collapsed { margin-bottom: 14px; }
+
+#panel-accesos .sc-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+#panel-accesos .sc-section.is-collapsed .sc-section-header { margin-bottom: 0; }
+
+#panel-accesos .sc-sec-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+#panel-accesos .sc-sec-chev {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+  transform: rotate(90deg);
+  transition: transform 0.16s ease, color 0.14s;
+}
+#panel-accesos .sc-sec-chev svg { width: 14px; height: 14px; }
+#panel-accesos .sc-section.is-collapsed .sc-sec-chev { transform: rotate(0deg); }
+#panel-accesos .sc-sec-left:hover .sc-sec-chev { color: var(--text); }
+
+#panel-accesos .sc-sec-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c);
+  flex-shrink: 0;
+}
+
+#panel-accesos .sc-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: 0;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+}
+
+#panel-accesos .sc-sec-count {
+  font-size: 11px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Acciones de sección discretas: visibles recién al hover */
+#panel-accesos .sc-sec-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+#panel-accesos .sc-section:hover .sc-sec-actions,
+#panel-accesos .sc-section:focus-within .sc-sec-actions {
+  opacity: 1;
+}
+
+#panel-accesos .sc-section-btn {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--r-sm);
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 550;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+#panel-accesos .sc-section-btn svg { width: 13px; height: 13px; pointer-events: none; }
+#panel-accesos .sc-section-btn:hover { background: var(--surface-2); color: #fff; }
+
+/* Grilla de íconos flotantes (Opción B) */
+#panel-accesos .sc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px 10px;
+}
+
+#panel-accesos .sc-section.is-collapsed .sc-grid { display: none; }
+
+#panel-accesos .sc-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 8px 10px;
+  border-radius: var(--r-lg);
+  background: transparent;
+  border: 1px solid transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  cursor: pointer;
+  user-select: none;
+  text-decoration: none;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+#panel-accesos .sc-card:hover,
+#panel-accesos .sc-card:focus-visible {
+  background: var(--surface);
+  border-color: var(--line);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transform: translateY(-2px);
+  box-shadow: none;
+}
+
+#panel-accesos .sc-card.is-match {
+  background: var(--surface-2);
+  border-color: var(--line-2);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+#panel-accesos .sc-icon {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-weight: 650;
+  color: var(--text);
+  transition: background 0.16s, border-color 0.16s, transform 0.16s;
+}
+
+#panel-accesos .sc-card:hover .sc-icon {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.22);
+  transform: scale(1.03);
+}
+
+#panel-accesos .sc-icon img {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: contain;
+  -webkit-user-drag: none;
+}
+
+#panel-accesos .sc-name {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text);
+  text-align: center;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+
+/* Dominio discreto: aparece recién al hover */
+#panel-accesos .sc-desc {
+  font-size: 10.5px;
+  color: var(--text-3);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+  margin-top: -4px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+#panel-accesos .sc-card:hover .sc-desc,
+#panel-accesos .sc-card.is-match .sc-desc {
+  opacity: 1;
+}
+
+/* Un solo botón discreto ⋯ al hover + estrella mínima si es favorito */
+#panel-accesos .sc-more-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 0;
+  background: rgba(16, 16, 26, 0.72);
+  color: var(--text-2);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.14s, background 0.14s, color 0.14s;
+}
+#panel-accesos .sc-more-btn svg { width: 13px; height: 13px; pointer-events: none; }
+#panel-accesos .sc-card:hover .sc-more-btn,
+#panel-accesos .sc-more-btn:focus-visible { opacity: 1; }
+#panel-accesos .sc-more-btn:hover { background: rgba(34, 34, 48, 0.95); color: #fff; }
+
+#panel-accesos .sc-fav-badge {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  color: #fbbf24;
+  pointer-events: none;
+  opacity: 0.9;
+}
+#panel-accesos .sc-fav-badge svg { width: 11px; height: 11px; }
+
+/* Botón + Agregar flotante con el mismo look de Opción B */
+#panel-accesos .sc-add-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 12px 8px 10px;
+  border-radius: var(--r-lg);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 550;
+  cursor: pointer;
+  min-height: 0;
+  aspect-ratio: auto;
+  transition: color 0.16s;
+}
+
+#panel-accesos .sc-add-tile {
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
+  border: 1px dashed var(--line-2);
+  background: rgba(255, 255, 255, 0.03);
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+  transition: background 0.16s, border-color 0.16s, color 0.16s;
+}
+
+#panel-accesos .sc-add-card:hover { color: var(--text); }
+#panel-accesos .sc-add-card:hover .sc-add-tile { background: var(--surface); border-color: rgba(255, 255, 255, 0.3); color: var(--text); }
+
+#panel-accesos .sc-empty-box {
+  padding: 28px 22px;
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+#panel-accesos .sc-empty-box b { font-size: 16px; color: var(--text); }
+#panel-accesos .sc-empty-box p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); max-width: 460px; }
+#panel-accesos .sc-empty-actions { display: flex; gap: 8px; margin-top: 6px; }
+
+#modal-shortcut .sc-fav-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
+
+@media (prefers-reduced-motion: reduce) {
+  html:not(.force-motion) #panel-accesos .sc-card:hover,
+  html:not(.force-motion) #panel-accesos .sc-card:hover .sc-icon { transform: none; }
+}

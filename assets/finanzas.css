@@ -1,0 +1,323 @@
+/* ═════════════════════════════════════════════════════════════════════════
+   FINANZAS — 3 sub-vistas (Movimientos | Cuotas y Fijos | Plan de ahorro)
+   Superficies limpias estilo Dashboard, sin rayas de color laterales.
+   Usa exclusivamente tokens de polish.css.
+   ═════════════════════════════════════════════════════════════════════════ */
+
+#panel-finanzas .panel-header { flex-wrap: wrap; row-gap: 10px; }
+#panel-finanzas .fin-head-left { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1 1 auto; flex-wrap: wrap; }
+#panel-finanzas .fin-head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#panel-finanzas .fin-head-tools [hidden],
+#panel-finanzas .fin-subview[hidden] { display: none !important; }
+
+#panel-finanzas .fin-mes-nav {
+  display: inline-flex; align-items: center; padding: 2px; border-radius: var(--r-md);
+  background: var(--surface); border: 1px solid var(--line);
+}
+#panel-finanzas .fin-mes-nav button {
+  height: 28px; min-width: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent;
+  color: var(--text-2); font: inherit; font-size: 12px; font-weight: 550; cursor: pointer; transition: background 0.14s, color 0.14s;
+}
+#panel-finanzas .fin-mes-nav button:hover { background: var(--surface-2); color: #fff; }
+#panel-finanzas .fin-mes-label { min-width: 114px; padding: 0 6px; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+
+#panel-finanzas .fin-select {
+  height: var(--h-ctl); padding: 0 10px; border-radius: var(--r-md); background: var(--surface);
+  border: 1px solid var(--line-2); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 550; outline: none; cursor: pointer;
+}
+#panel-finanzas .fin-select option { background: #1c1c26; color: #fff; }
+
+#panel-finanzas .fin-tool-btn {
+  height: var(--h-ctl); padding: 0 11px; border-radius: var(--r-md); border: 1px solid var(--line);
+  background: var(--surface); color: var(--text-2); font: inherit; font-size: 12.5px; font-weight: 550;
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+#panel-finanzas .fin-tool-btn svg { width: 14px; height: 14px; flex-shrink: 0; pointer-events: none; }
+#panel-finanzas .fin-tool-btn:hover { background: var(--surface-2); border-color: var(--line-2); color: #fff; }
+#panel-finanzas .fin-tool-btn.active { background: var(--surface-2); border-color: var(--line-2); color: #fff; }
+#panel-finanzas .fin-tool-icon { width: var(--h-ctl); padding: 0; justify-content: center; }
+
+/* Banners cerrables */
+#panel-finanzas .fin-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 14px; border-radius: var(--r-md); font-size: 12.5px; margin-bottom: 14px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
+}
+#panel-finanzas .fin-banner.is-err { border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.08); color: var(--danger); }
+#panel-finanzas .fin-banner.is-ok  { border-color: rgba(74, 222, 128, 0.3);  background: rgba(74, 222, 128, 0.08);  color: var(--ok); }
+#panel-finanzas .fin-banner[hidden] { display: none !important; }
+#panel-finanzas .fin-banner-actions { display: flex; align-items: center; gap: 6px; }
+#panel-finanzas .fin-banner button { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; font-size: 12px; opacity: 0.78; padding: 2px 6px; }
+#panel-finanzas .fin-banner button:hover { opacity: 1; }
+
+/* 4 KPIs limpios (sin rayas laterales) */
+#panel-finanzas .fin-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+#panel-finanzas .fin-cards-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+#panel-finanzas .fin-card {
+  display: flex; flex-direction: column; gap: 6px; padding: 16px 18px;
+  border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); min-width: 0;
+}
+#panel-finanzas .fin-card-label { font-size: 12px; color: var(--text-3); margin-bottom: 0; }
+#panel-finanzas .fin-card-val { font-size: clamp(20px, 2vw, 28px); font-weight: 200; letter-spacing: -0.5px; line-height: 1.08; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#panel-finanzas .fin-card-sub { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+#panel-finanzas .fin-pos { color: var(--ok) !important; }
+#panel-finanzas .fin-neg { color: var(--danger) !important; }
+
+/* Grid Movimientos: lista (izq) + columna derecha (Categorías + Medios/Cuentas) */
+#panel-finanzas .fin-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; align-items: start; }
+#panel-finanzas .fin-right-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+#panel-finanzas .fin-box {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+  padding: 16px 18px; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+
+#panel-finanzas .fin-filters {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line);
+}
+#panel-finanzas .fin-filters .panel-search { margin-left: auto; width: 165px; }
+
+#panel-finanzas .fin-filter-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 7px 0 10px;
+  border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line-2); color: var(--text); font-size: 11.5px; font-weight: 550;
+}
+#panel-finanzas .fin-filter-chip button { width: 16px; height: 16px; border-radius: 50%; border: 0; background: transparent; color: var(--text-2); cursor: pointer; display: grid; place-items: center; font-size: 10px; padding: 0; }
+#panel-finanzas .fin-filter-chip button:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+
+/* Filas de movimientos */
+#panel-finanzas .fin-item {
+  display: grid; grid-template-columns: 44px 26px minmax(0, 1fr) auto auto;
+  align-items: center; gap: 10px; padding: 10px 6px; border-bottom: 1px solid var(--line); border-radius: var(--r-sm); transition: background 0.12s;
+}
+#panel-finanzas .fin-item:hover { background: rgba(255, 255, 255, 0.04); }
+#panel-finanzas .fin-item:last-child { border-bottom: 0; }
+#panel-finanzas .fin-item-date { width: auto; font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+#panel-finanzas .fin-type-dot { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: rgba(255, 255, 255, 0.06); color: var(--text-2); }
+#panel-finanzas .fin-type-dot.ing { color: var(--ok); }
+#panel-finanzas .fin-type-dot.gas { color: var(--danger); }
+#panel-finanzas .fin-item-desc { font-size: 13.5px; font-weight: 550; color: var(--text); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#panel-finanzas .fin-item-sub { font-size: 11.5px; color: var(--text-3); margin-top: 1px; }
+#panel-finanzas .fin-item-amount { font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#panel-finanzas .fin-item-actions { display: flex; gap: 2px; }
+
+#panel-finanzas .fin-cred-tag {
+  font-size: 10px; font-weight: 600; padding: 1px 7px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); color: var(--text-2);
+}
+
+#panel-finanzas .fin-icon-btn { width: 26px; height: 26px; border-radius: var(--r-sm); display: grid; place-items: center; padding: 0; opacity: 0; color: var(--text-3); transition: opacity 0.14s, background 0.14s, color 0.14s; }
+#panel-finanzas .fin-icon-btn svg { width: 13px; height: 13px; pointer-events: none; }
+#panel-finanzas .fin-item:hover .fin-icon-btn, #panel-finanzas .fin-icon-btn:focus-visible { opacity: 1; }
+#panel-finanzas .fin-icon-btn:hover { background: var(--surface-2); color: #fff; }
+#panel-finanzas .fin-icon-btn.danger:hover { background: rgba(248, 113, 113, 0.16); color: var(--danger); }
+
+/* Gastos por categoría + Medios/Cuentas */
+#panel-finanzas .fin-box-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px;
+}
+#panel-finanzas .fin-box-title { font-size: 13.5px; font-weight: 650; color: var(--text); margin-bottom: 0; }
+#panel-finanzas .fin-box-hint { font-size: 11px; color: var(--text-3); }
+
+#panel-finanzas .fin-cat {
+  width: 100%; text-align: left; background: transparent; border: 1px solid transparent;
+  border-radius: var(--r-md); padding: 7px 8px; margin-bottom: 3px; cursor: pointer; font: inherit;
+  transition: background 0.14s, border-color 0.14s;
+}
+#panel-finanzas .fin-cat:hover { background: rgba(255, 255, 255, 0.05); }
+#panel-finanzas .fin-cat.active { background: var(--surface-2); border-color: var(--line-2); }
+#panel-finanzas .fin-cat-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; color: var(--text); margin-bottom: 5px; font-variant-numeric: tabular-nums; }
+#panel-finanzas .fin-cat-pct { color: var(--text-3); font-size: 11px; margin-left: 5px; }
+#panel-finanzas .fin-cat-bar { height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.09); overflow: hidden; }
+#panel-finanzas .fin-cat-bar div { height: 100%; border-radius: 999px; background: var(--accent); }
+
+/* Tarjeta Débito/Al día vs Crédito */
+#panel-finanzas .fin-split-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+#panel-finanzas .fin-split-item {
+  text-align: left; padding: 10px 11px; border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line);
+  cursor: pointer; font: inherit; transition: background 0.14s, border-color 0.14s;
+}
+#panel-finanzas .fin-split-item:hover { background: var(--surface-2); border-color: var(--line-2); }
+#panel-finanzas .fin-split-item.active { background: var(--surface-2); border-color: rgba(255, 255, 255, 0.3); }
+#panel-finanzas .fin-split-lbl { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-3); margin-bottom: 4px; }
+#panel-finanzas .fin-split-lbl i { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+#panel-finanzas .fin-split-val { font-size: 15px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+#panel-finanzas .fin-split-pct { font-size: 11px; color: var(--text-3); margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+#panel-finanzas .fin-split-bar { display: flex; gap: 2px; height: 6px; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, 0.08); margin-bottom: 12px; }
+#panel-finanzas .fin-split-bar span { height: 100%; transition: width 0.25s ease; }
+
+#panel-finanzas .fin-medio-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 6px; border-radius: var(--r-sm); font-size: 12px; color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+#panel-finanzas .fin-medio-row:hover { background: rgba(255, 255, 255, 0.04); }
+#panel-finanzas .fin-medio-row b { color: var(--text); font-weight: 600; }
+
+#panel-finanzas .fin-cuotas-link {
+  margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line);
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: none; border-left: 0; border-right: 0; border-bottom: 0;
+  color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; text-align: left;
+  transition: color 0.14s;
+}
+#panel-finanzas .fin-cuotas-link:hover { color: #fff; }
+#panel-finanzas .fin-cuotas-link b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* ── SUB-VISTA 2: CUOTAS Y FIJOS ────────────────────────────────────────── */
+#panel-finanzas .cf-proj-box { margin-bottom: 16px; }
+#panel-finanzas .cf-proj-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+#panel-finanzas .cf-proj-insight { font-size: 12px; color: var(--text-2); }
+
+#panel-finanzas .cf-proj-chart {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; align-items: end;
+}
+#panel-finanzas .cf-proj-col { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+#panel-finanzas .cf-proj-amt { font-size: 11px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#panel-finanzas .cf-proj-track {
+  width: 100%; max-width: 64px; height: 78px; border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line);
+  display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; padding: 2px; gap: 2px;
+}
+#panel-finanzas .cf-proj-seg { width: 100%; border-radius: 5px; transition: height 0.25s ease; }
+#panel-finanzas .cf-proj-seg.cuotas { background: #818cf8; }
+#panel-finanzas .cf-proj-seg.fijos  { background: rgba(255, 255, 255, 0.36); }
+#panel-finanzas .cf-proj-lbl { font-size: 11.5px; color: var(--text-3); }
+#panel-finanzas .cf-proj-col.actual .cf-proj-lbl { color: var(--text); font-weight: 600; }
+
+#panel-finanzas .cf-proj-legend { display: flex; gap: 14px; font-size: 11.5px; color: var(--text-3); margin-top: 10px; }
+#panel-finanzas .cf-proj-legend span { display: inline-flex; align-items: center; gap: 6px; }
+#panel-finanzas .cf-proj-legend i { width: 8px; height: 8px; border-radius: 2px; }
+
+#panel-finanzas .cf-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 14px; align-items: start; }
+#panel-finanzas .cf-col-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+#panel-finanzas .cf-col-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+#panel-finanzas .cf-card-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+#panel-finanzas .cf-card-chip {
+  font-size: 11.5px; color: var(--text-2); padding: 3px 10px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); font-variant-numeric: tabular-nums;
+}
+#panel-finanzas .cf-card-chip b { color: var(--text); font-weight: 600; }
+
+#panel-finanzas .cf-list { display: flex; flex-direction: column; gap: 10px; }
+
+#panel-finanzas .cf-item {
+  padding: 13px 15px; border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.045); border: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 9px; transition: background 0.14s, border-color 0.14s;
+}
+#panel-finanzas .cf-item:hover { background: var(--surface-2); border-color: var(--line-2); }
+#panel-finanzas .cf-item.is-dim { opacity: 0.56; }
+
+#panel-finanzas .cf-item-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+#panel-finanzas .cf-item-main { min-width: 0; flex: 1; }
+#panel-finanzas .cf-item-title { font-size: 14px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+#panel-finanzas .cf-item-meta { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
+#panel-finanzas .cf-item-right { text-align: right; flex-shrink: 0; }
+#panel-finanzas .cf-item-amt { font-size: 15px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+#panel-finanzas .cf-item-subamt { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+#panel-finanzas .cf-badge {
+  font-size: 10.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09); color: var(--text-2); font-variant-numeric: tabular-nums;
+}
+#panel-finanzas .cf-badge.ok   { background: rgba(74, 222, 128, 0.14); color: var(--ok); }
+#panel-finanzas .cf-badge.soon { background: rgba(243, 156, 18, 0.16); color: #fbbf24; }
+
+#panel-finanzas .cf-prog-bar { height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.09); overflow: hidden; }
+#panel-finanzas .cf-prog-bar > div { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.25s ease; }
+#panel-finanzas .cf-item.is-done .cf-prog-bar > div { background: var(--ok); }
+
+#panel-finanzas .cf-item-foot {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums;
+}
+#panel-finanzas .cf-item-foot b { color: var(--text-2); font-weight: 600; }
+
+#panel-finanzas .cf-item-actions { display: flex; align-items: center; gap: 4px; opacity: 0; transition: opacity 0.14s; }
+#panel-finanzas .cf-item:hover .cf-item-actions, #panel-finanzas .cf-item:focus-within .cf-item-actions { opacity: 1; }
+#panel-finanzas .cf-act-btn {
+  height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04); color: var(--text-2); font: inherit; font-size: 11px; font-weight: 550;
+  display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+}
+#panel-finanzas .cf-act-btn:hover { background: var(--surface-2); color: #fff; border-color: var(--line-2); }
+#panel-finanzas .cf-act-btn.danger:hover { background: rgba(248, 113, 113, 0.16); border-color: rgba(248, 113, 113, 0.4); color: var(--danger); }
+
+/* ── SUB-VISTA 3: PLAN DE AHORRO RENOVADO ───────────────────────────────── */
+#panel-finanzas .plan-top { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; margin-bottom: 16px; align-items: stretch; }
+#panel-finanzas .plan-donut-box { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; }
+#panel-finanzas .plan-donut { width: 196px; height: 196px; }
+#panel-finanzas .plan-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 12px; font-size: 11.5px; color: var(--text-3); }
+#panel-finanzas .plan-legend span { display: inline-flex; align-items: center; gap: 5px; }
+#panel-finanzas .plan-legend i { width: 7px; height: 7px; border-radius: 50%; }
+
+#panel-finanzas .plan-cards { display: flex; flex-direction: column; gap: 12px; }
+#panel-finanzas .plan-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+  padding: 16px 20px; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  display: flex; flex-direction: column; gap: 10px;
+}
+#panel-finanzas .plan-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 0; }
+#panel-finanzas .plan-card-name { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text); }
+#panel-finanzas .plan-card-name i { width: 8px; height: 8px; border-radius: 50%; }
+#panel-finanzas .plan-card-pct { font-size: 12px; font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+#panel-finanzas .plan-bar { height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; margin-bottom: 0; }
+#panel-finanzas .plan-bar div { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+
+#panel-finanzas .plan-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+#panel-finanzas .plan-nums small { display: block; font-size: 11.5px; color: var(--text-3); margin-bottom: 3px; }
+#panel-finanzas .plan-nums b { font-size: 19px; font-weight: 300; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: -0.3px; }
+
+#panel-finanzas .plan-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+#panel-finanzas .plan-chip {
+  font-size: 11.5px; color: var(--text-2); padding: 2px 9px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); font-variant-numeric: tabular-nums;
+}
+
+/* Panel desplegable de Configuración del Plan */
+#panel-finanzas .plan-cfg-panel { margin-top: 4px; }
+#panel-finanzas .plan-cfg-panel[hidden] { display: none !important; }
+#panel-finanzas .plan-cfg-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+#panel-finanzas .plan-presets { display: flex; gap: 6px; flex-wrap: wrap; }
+#panel-finanzas .plan-preset-btn {
+  height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04); color: var(--text-2); font: inherit; font-size: 11.5px; font-weight: 550; cursor: pointer;
+}
+#panel-finanzas .plan-preset-btn:hover { background: var(--surface-2); color: #fff; }
+
+#panel-finanzas .plan-cfg input, #panel-finanzas .plan-cfg select {
+  height: var(--h-ctl); border-radius: var(--r-md); background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line-2); color: var(--text);
+}
+#panel-finanzas .plan-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px 14px; margin-top: 10px; }
+#panel-finanzas .plan-maprow {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 7px 10px; border-radius: var(--r-md); background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line);
+  font-size: 12.5px; color: var(--text);
+}
+#panel-finanzas .plan-maprow .itin-seg button { padding: 3px 8px; font-size: 11px; }
+
+/* Modales de Cuotas y Suscripciones */
+#modal-fin-cuota .modal-box, #modal-fin-sub .modal-box { width: 430px; }
+#modal-fin-cuota .cf-quick-pills { display: flex; gap: 6px; margin-top: 6px; }
+#modal-fin-cuota .cf-quick-pills button {
+  height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04); color: var(--text-2); font: inherit; font-size: 11px; cursor: pointer;
+}
+#modal-fin-cuota .cf-quick-pills button:hover { background: var(--surface-2); color: #fff; }
+#modal-fin-cuota .cf-calc-hint { font-size: 11.5px; color: var(--text-3); margin-top: -6px; margin-bottom: 12px; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1060px) {
+  #panel-finanzas .fin-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #panel-finanzas .fin-cards-3 { grid-template-columns: 1fr; }
+  #panel-finanzas .fin-grid,
+  #panel-finanzas .cf-grid,
+  #panel-finanzas .plan-top { grid-template-columns: 1fr; }
+}

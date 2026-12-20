@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Anotador — Kury</title>
+  <link rel="stylesheet" href="polish.css">
+  <link rel="stylesheet" href="anotador.css">
+</head>
+<body class="an-popup-page">
+
+  <header class="an-pop-header">
+    <div class="an-pop-head-info">
+      <div class="an-pop-course">
+        <span class="an-pop-dot"></span>
+        <span id="pop-course-name">Kury · Cursos</span>
+      </div>
+      <div class="an-pop-title" id="pop-class-title">Esperando una clase…</div>
+    </div>
+    <div class="an-pop-head-btns">
+      <button type="button" class="an-chip-btn" id="pop-pin-btn" onclick="popTogglePin()" title="Mantener esta ventana siempre encima"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg><span>Fijar</span></button>
+      <button type="button" class="an-chip-btn" onclick="popReacoplar()" title="Cerrar esta ventana y volver el anotador al Modo Aula"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg><span>Reacoplar</span></button>
+    </div>
+  </header>
+
+  <!-- Mini control remoto del video en el otro monitor -->
+  <div class="an-remote" id="pop-remote" hidden>
+    <div class="an-remote-group">
+      <button type="button" class="an-rbtn" id="pop-prev" onclick="popCmd('prevClass')" title="Clase anterior">‹</button>
+      <button type="button" class="an-rbtn" onclick="popCmd('seekDelta', -10)" title="Retroceder 10s (Alt+←)">-10s</button>
+      <button type="button" class="an-rbtn an-rbtn-play" id="pop-play" onclick="popCmd('togglePlay')" title="Play / Pausa (Ctrl+Espacio)">▶</button>
+      <button type="button" class="an-rbtn" onclick="popCmd('seekDelta', 10)" title="Adelantar 10s (Alt+→)">+10s</button>
+      <button type="button" class="an-rbtn" id="pop-next" onclick="popCmd('nextClass')" title="Clase siguiente">›</button>
+      <span class="an-time-readout" id="pop-time">00:00 / 00:00</span>
+    </div>
+    <div class="an-remote-group">
+      <select class="an-rate-sel" id="pop-rate" aria-label="Velocidad de reproducción" onchange="popCmd('setRate', parseFloat(this.value))">
+        <option value="0.75">0.75x</option>
+        <option value="1" selected>1x</option>
+        <option value="1.25">1.25x</option>
+        <option value="1.5">1.5x</option>
+        <option value="1.75">1.75x</option>
+        <option value="2">2x</option>
+      </select>
+      <button type="button" class="an-chip-btn" id="pop-visto" onclick="popCmd('toggleVisto')" title="Marcar clase como vista">Vista</button>
+    </div>
+  </div>
+
+  <!-- Estado vacío si no hay ningún curso abierto -->
+  <div class="an-wait" id="pop-wait">
+    <b>Ningún curso abierto</b>
+    <p>Abrí un curso o una clase en la ventana principal de Kury y tus apuntes se sincronizan automáticamente acá.</p>
+  </div>
+
+  <!-- Anotador principal -->
+  <main class="an-box" id="pop-main" hidden>
+    <div class="an-bar">
+      <div class="an-bar-group">
+        <div class="itin-seg" id="pop-seg-scope" role="group" aria-label="Cuaderno">
+          <button type="button" class="active" data-s="clase" onclick="popSetScope('clase')">Esta clase</button>
+          <button type="button" data-s="curso" onclick="popSetScope('curso')">Cuaderno del curso</button>
+        </div>
+        <div class="itin-seg" id="pop-seg-view" role="group" aria-label="Modo">
+          <button type="button" class="active" data-v="edit" onclick="popSetView('edit')">Editar</button>
+          <button type="button" data-v="read" onclick="popSetView('read')">Lectura</button>
+        </div>
+      </div>
+      <label class="an-autopausa" title="Pausa el video al empezar a escribir y retoma automáticamente al terminar">
+        <input type="checkbox" id="pop-autopausa" onchange="popToggleAutoPausa(this.checked)">
+        <span class="an-autopausa-dot"></span>
+        <span>Pausa auto</span>
+      </label>
+    </div>
+
+    <div class="an-toolbar" id="pop-toolbar">
+      <button type="button" class="an-tbtn an-tbtn-ts" id="pop-ts-btn" onclick="popAccion('timestamp')" title="Insertar minuto actual (Ctrl+M)">+ 00:00</button>
+      <span class="an-tsep"></span>
+      <button type="button" class="an-tbtn" onclick="popAccion('bold')" title="Negrita (Ctrl+B)"><b>B</b></button>
+      <button type="button" class="an-tbtn" onclick="popAccion('italic')" title="Cursiva (Ctrl+I)"><i>I</i></button>
+      <button type="button" class="an-tbtn" onclick="popAccion('h2')" title="Título">H</button>
+      <button type="button" class="an-tbtn" onclick="popAccion('list')" title="Lista">•</button>
+      <button type="button" class="an-tbtn" onclick="popAccion('check')" title="Checklist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></button>
+      <button type="button" class="an-tbtn" onclick="popAccion('code')" title="Bloque de código">&lt;/&gt;</button>
+      <span class="an-status" id="pop-status">Guardado</span>
+    </div>
+
+    <div class="an-editor-wrap">
+      <textarea class="an-textarea" id="pop-textarea"
+        placeholder="Escribí tus apuntes acá…&#10;&#10;• Ctrl+M inserta el minuto actual del video&#10;• Ctrl+Espacio pausa/reanuda el video sin cambiar de monitor&#10;• Alt+← / Alt+→ retrocede o adelanta 10 segundos"></textarea>
+      <div class="an-md" id="pop-preview" hidden></div>
+    </div>
+
+    <footer class="an-foot">
+      <span class="an-foot-shortcuts">Ctrl+M: minuto · Ctrl+Espacio: play/pausa · Alt+←/→: ±10s</span>
+      <div class="an-foot-actions">
+        <button type="button" class="an-tbtn" onclick="popCmd('exportMd')" title="Exportar todos los apuntes de este curso a un archivo .md">Exportar .md</button>
+      </div>
+    </footer>
+  </main>
+
+  <script src="anotador-core.js"></script>
+  <script>
+    const POP = {
+      state: null,
+      scope: 'clase',   // 'clase' | 'curso'
+      view: 'edit',     // 'edit' | 'read'
+      pinned: false,
+      saveTimer: null,
+      dirty: false
+    };
+
+    const _bc = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('kury-anotador') : null;
+    if (_bc) {
+      _bc.onmessage = e => { if (e && e.data) popRecibir(e.data); };
+    }
+
+    function popEnviar(msg) {
+      if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.anotador_a_main === 'function') {
+        window.pywebview.api.anotador_a_main(JSON.stringify(msg));
+      } else if (_bc) {
+        _bc.postMessage(msg);
+      }
+    }
+
+    // Hook invocado por Python desde main.py
+    window.__anotadorDesdeMain = function (msg) {
+      popRecibir(msg);
+    };
+
+    function popRecibir(msg) {
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'host:state') {
+        popAplicarEstado(msg.payload);
+      } else if (msg.type === 'host:playback') {
+        popAplicarPlayback(msg.payload);
+      } else if (msg.type === 'host:saved') {
+        popSetStatus('Guardado', true);
+      }
+    }
+
+    function popSetStatus(txt, ok) {
+      const el = document.getElementById('pop-status');
+      if (!el) return;
+      el.textContent = txt;
+      el.classList.toggle('ok', !!ok);
+    }
+
+    function popTextoActualDelEstado(st, scope) {
+      if (!st) return '';
+      if (scope === 'curso') return st.cursoNotas || '';
+      return st.video ? (st.video.notas || '') : '';
+    }
+
+    function popAplicarEstado(st) {
+      const prev = POP.state;
+      const cambioContexto = !prev || !st
+        || prev.carpetaId !== st.carpetaId
+        || (prev.video?.id || null) !== (st.video?.id || null);
+
+      if (cambioContexto && POP.dirty) {
+        popFlushAhora();
+      }
+
+      POP.state = st || null;
+      const body = document.body;
+      body.style.setProperty('--c', (st && st.color) || '#6366f1');
+
+      const wait = document.getElementById('pop-wait');
+      const main = document.getElementById('pop-main');
+      const remote = document.getElementById('pop-remote');
+
+      if (!st || !st.carpetaId) {
+        wait.hidden = false;
+        main.hidden = true;
+        remote.hidden = true;
+        document.getElementById('pop-course-name').textContent = 'Kury · Cursos';
+        document.getElementById('pop-class-title').textContent = 'Sin curso abierto';
+        return;
+      }
+
+      wait.hidden = true;
+      main.hidden = false;
+
+      // Si no hay video en reproducción, forzar cuaderno del curso
+      if (!st.video && POP.scope === 'clase') POP.scope = 'curso';
+
+      document.getElementById('pop-course-name').textContent = st.cursoNombre || 'Curso';
+      const segClaseBtn = document.querySelector('#pop-seg-scope button[data-s="clase"]');
+      if (segClaseBtn) segClaseBtn.disabled = !st.video;
+
+      if (st.video) {
+        const num = String((st.video.idx || 0) + 1).padStart(2, '0');
+        document.getElementById('pop-class-title').textContent = `${num}. ${st.video.titulo || 'Video de YouTube'}`;
+        document.title = `${st.video.titulo || 'Anotador'} — ${st.cursoNombre || 'Cursos'}`;
+        remote.hidden = false;
+        document.getElementById('pop-prev').disabled = !st.video.hasPrev;
+        document.getElementById('pop-next').disabled = !st.video.hasNext;
+        const vBtn = document.getElementById('pop-visto');
+        vBtn.classList.toggle('ok', !!st.video.visto);
+        vBtn.textContent = st.video.visto ? 'Vista' : 'Marcar vista';
+      } else {
+        document.getElementById('pop-class-title').textContent = 'Cuaderno general del curso';
+        document.title = `Cuaderno — ${st.cursoNombre || 'Cursos'}`;
+        remote.hidden = true;
+      }
+
+      const ap = document.getElementById('pop-autopausa');
+      if (ap) ap.checked = !!st.autoPausa;
+
+      if (st.playback) popAplicarPlayback(st.playback);
+
+      // Sincronizar texto solo si cambió el contexto o no estamos escribiendo activamente
+      const ta = document.getElementById('pop-textarea');
+      const incoming = popTextoActualDelEstado(st, POP.scope);
+      if (cambioContexto || (document.activeElement !== ta && !POP.dirty)) {
+        ta.value = incoming;
+        POP.dirty = false;
+        popSetStatus(incoming.trim() ? 'Guardado' : 'Sin apuntes', !!incoming.trim());
+      }
+      popSincronizarVista();
+    }
+
+    function popAplicarPlayback(pb) {
+      if (!pb) return;
+      if (POP.state) POP.state.playback = pb;
+      const playBtn = document.getElementById('pop-play');
+      if (playBtn) playBtn.textContent = pb.playing ? '⏸' : '▶';
+
+      const cur = AnotadorCore.fmtTiempo(pb.currentTime || 0);
+      const dur = pb.duration > 0 ? AnotadorCore.fmtTiempo(pb.duration) : '--:--';
+      const timeEl = document.getElementById('pop-time');
+      if (timeEl) timeEl.textContent = `${cur} / ${dur}`;
+
+      const tsBtn = document.getElementById('pop-ts-btn');
+      if (tsBtn) tsBtn.textContent = `+ ${cur}`;
+
+      const rateSel = document.getElementById('pop-rate');
+      if (rateSel && pb.playbackRate && document.activeElement !== rateSel) {
+        const str = String(pb.playbackRate);
+        if ([...rateSel.options].some(o => o.value === str)) rateSel.value = str;
+      }
+    }
+
+    function popSetScope(s) {
+      if (s === 'clase' && (!POP.state || !POP.state.video)) return;
+      if (POP.dirty) popFlushAhora();
+      POP.scope = s;
+      const ta = document.getElementById('pop-textarea');
+      const txt = popTextoActualDelEstado(POP.state, POP.scope);
+      ta.value = txt;
+      POP.dirty = false;
+      popSetStatus(txt.trim() ? 'Guardado' : 'Sin apuntes', !!txt.trim());
+      popSincronizarVista();
+    }
+
+    function popSetView(v) {
+      if (POP.dirty) popFlushAhora();
+      POP.view = v;
+      popSincronizarVista();
+    }
+
+    function popSincronizarVista() {
+      document.querySelectorAll('#pop-seg-scope button').forEach(b => b.classList.toggle('active', b.dataset.s === POP.scope));
+      document.querySelectorAll('#pop-seg-view button').forEach(b => b.classList.toggle('active', b.dataset.v === POP.view));
+      const esEdit = POP.view === 'edit';
+      document.getElementById('pop-toolbar').hidden = !esEdit;
+      const ta = document.getElementById('pop-textarea');
+      const prev = document.getElementById('pop-preview');
+      ta.hidden = !esEdit;
+      prev.hidden = esEdit;
+      const tsBtn = document.getElementById('pop-ts-btn');
+      if (tsBtn) tsBtn.hidden = !(POP.state && POP.state.video);
+      if (!esEdit) {
+        prev.innerHTML = AnotadorCore.renderMarkdown(ta.value);
+      }
+    }
+
+    function popFlushAhora() {
+      if (POP.saveTimer) { clearTimeout(POP.saveTimer); POP.saveTimer = null; }
+      if (!POP.state || !POP.state.carpetaId) return;
+      const ta = document.getElementById('pop-textarea');
+      const text = ta.value;
+      if (POP.scope === 'curso') POP.state.cursoNotas = text;
+      else if (POP.state.video) POP.state.video.notas = text;
+      POP.dirty = false;
+      popEnviar({
+        type: 'note:update',
+        carpetaId: POP.state.carpetaId,
+        videoId: POP.scope === 'clase' && POP.state.video ? POP.state.video.id : null,
+        scope: POP.scope,
+        text
+      });
+    }
+
+    function popAccion(accion) {
+      const ta = document.getElementById('pop-textarea');
+      if (POP.view !== 'edit') popSetView('edit');
+      const cur = (POP.state && POP.state.playback && POP.state.playback.currentTime) || 0;
+      AnotadorCore.aplicarAccionTextarea(ta, accion, cur);
+    }
+
+    function popCmd(cmd, value) {
+      if (cmd === 'prevClass' || cmd === 'nextClass' || cmd === 'exportMd') {
+        if (POP.dirty) popFlushAhora();
+      }
+      popEnviar({ type: 'player:cmd', cmd, value });
+    }
+
+    function popToggleAutoPausa(on) {
+      if (POP.state) POP.state.autoPausa = !!on;
+      popEnviar({ type: 'autopausa:set', value: !!on });
+    }
+
+    function popAplicarPinUI(on) {
+      POP.pinned = !!on;
+      const btn = document.getElementById('pop-pin-btn');
+      if (btn) {
+        btn.classList.toggle('active', POP.pinned);
+        const sp = btn.querySelector('span'); if (sp) sp.textContent = POP.pinned ? 'Fijado' : 'Fijar';
+      }
+    }
+
+    function popTogglePin() {
+      const next = !POP.pinned;
+      if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.anotador_set_pin === 'function') {
+        window.pywebview.api.anotador_set_pin(next).then(r => {
+          if (r && r.ok) popAplicarPinUI(r.pinned);
+        });
+      } else {
+        popAplicarPinUI(next);
+      }
+    }
+
+    function popReacoplar() {
+      if (POP.dirty) popFlushAhora();
+      if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.anotador_cerrar === 'function') {
+        window.pywebview.api.anotador_cerrar();
+      } else {
+        window.close();
+      }
+    }
+
+    // Eventos del editor
+    const taEl = document.getElementById('pop-textarea');
+    taEl.addEventListener('input', () => {
+      POP.dirty = true;
+      popSetStatus('Guardando…', false);
+      if (POP.state && POP.state.autoPausa && POP.state.video) {
+        popEnviar({ type: 'player:cmd', cmd: 'typingActivity' });
+      }
+      clearTimeout(POP.saveTimer);
+      POP.saveTimer = setTimeout(popFlushAhora, 260);
+    });
+
+    taEl.addEventListener('blur', () => {
+      if (POP.dirty) popFlushAhora();
+    });
+
+    taEl.addEventListener('keydown', e => {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const s = taEl.selectionStart, end = taEl.selectionEnd;
+        taEl.value = taEl.value.slice(0, s) + '  ' + taEl.value.slice(end);
+        taEl.setSelectionRange(s + 2, s + 2);
+        taEl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+
+    // Atajos globales en la ventana del anotador
+    document.addEventListener('keydown', e => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && (e.key === 'm' || e.key === 'M')) {
+        if (POP.state && POP.state.video) { e.preventDefault(); popAccion('timestamp'); }
+      } else if (mod && e.code === 'Space') {
+        if (POP.state && POP.state.video) { e.preventDefault(); popCmd('togglePlay'); }
+      } else if (e.altKey && (e.key === 'p' || e.key === 'P')) {
+        if (POP.state && POP.state.video) { e.preventDefault(); popCmd('togglePlay'); }
+      } else if (e.altKey && e.key === 'ArrowLeft') {
+        if (POP.state && POP.state.video) { e.preventDefault(); popCmd('seekDelta', -10); }
+      } else if (e.altKey && e.key === 'ArrowRight') {
+        if (POP.state && POP.state.video) { e.preventDefault(); popCmd('seekDelta', 10); }
+      } else if (mod && (e.key === 'b' || e.key === 'B') && document.activeElement === taEl) {
+        e.preventDefault(); popAccion('bold');
+      } else if (mod && (e.key === 'i' || e.key === 'I') && document.activeElement === taEl) {
+        e.preventDefault(); popAccion('italic');
+      }
+    });
+
+    // Interacciones en modo Lectura (timestamps clicables, checklists interactivas y copiar código)
+    document.getElementById('pop-preview').addEventListener('click', e => {
+      const ts = e.target.closest('[data-seek]');
+      if (ts) {
+        popCmd('seekTo', parseInt(ts.dataset.seek, 10) || 0);
+        return;
+      }
+      const cp = e.target.closest('[data-copy-code]');
+      if (cp) {
+        const pre = cp.closest('.an-codeblock')?.querySelector('pre code');
+        if (pre) AnotadorCore.copiarTexto(pre.textContent || '', cp);
+      }
+    });
+
+    document.getElementById('pop-preview').addEventListener('change', e => {
+      const cb = e.target.closest('input[data-toggle-line]');
+      if (!cb) return;
+      const lineIdx = parseInt(cb.dataset.toggleLine, 10);
+      taEl.value = AnotadorCore.toggleChecklistLine(taEl.value, lineIdx);
+      POP.dirty = true;
+      popFlushAhora();
+      document.getElementById('pop-preview').innerHTML = AnotadorCore.renderMarkdown(taEl.value);
+    });
+
+    window.addEventListener('beforeunload', () => {
+      if (POP.dirty) popFlushAhora();
+    });
+
+    // Arranque: pide estado inicial a Python y anuncia presencia al host
+    let _popIniciado = false;
+    function popArrancar() {
+      if (_popIniciado) return;
+      const api = window.pywebview && window.pywebview.api;
+      if (api && typeof api.anotador_estado_inicial === 'function') {
+        _popIniciado = true;
+        api.anotador_estado_inicial().then(info => {
+          if (info) {
+            popAplicarPinUI(!!info.pinned);
+            if (info.estado) popAplicarEstado(info.estado);
+          }
+          popEnviar({ type: 'anotador:ready' });
+        });
+      }
+    }
+    window.addEventListener('pywebviewready', popArrancar);
+    let _ticks = 0;
+    const _t = setInterval(() => {
+      popArrancar();
+      if (_popIniciado || ++_ticks > 60) {
+        clearInterval(_t);
+        if (!_popIniciado) popEnviar({ type: 'anotador:ready' });
+      }
+    }, 150);
+  </script>
+</body>
+</html>

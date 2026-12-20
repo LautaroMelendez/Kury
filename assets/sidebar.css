@@ -1,0 +1,677 @@
+/* ═════════════════════════════════════════════════════════════════════════
+   BARRA LATERAL — navigation rail con glassmorphism
+   Único lugar con reglas de la sidebar. Se enlaza DESPUÉS de polish.css.
+   Estados: expandida (panel de vidrio) · contraída (cápsula flotante).
+   ═════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. VARIABLES (todo lo ajustable está acá) ────────────────────────── */
+:root {
+  --sb-w-open: 240px;
+  /* ancho expandida */
+  --sb-w-closed: 88px;
+  /* ancho contraída */
+  --sb-bubble: 44px;
+  /* burbuja en la cápsula (contraída) */
+  --sb-bubble-x: 38px;
+  /* burbuja en la lista (expandida): más chica, acompaña el texto de 14px */
+  --sb-gap: 6px;
+  /* separación entre filas (expandida) → paso de 44px por fila */
+  --sb-gap-c: 10px;
+  /* separación entre íconos dentro de la cápsula (contraída) */
+  --sb-pop: 19px;
+  /* cuánto más grande que la burbuja es el círculo activo en la cápsula */
+  --sb-pad: 12px;
+  /* margen lateral común (nav, pie, reloj) */
+  --hdr-h: 72px;
+  /* alto del header de la barra = alto mínimo de .panel-header → una sola línea */
+  --line-h: rgba(255, 255, 255, .08);
+  /* mismo color que el borde de .panel-header */
+  --sb-dur: .32s;
+  --sb-ease: cubic-bezier(.4, 0, .2, 1);
+  --sb-slide: .34s;
+  --sb-slide-ease: cubic-bezier(.34, 1.25, .5, 1);
+  /* leve rebote al deslizar */
+  --sb-tint: 24, 24, 24;
+  /* color base del vidrio */
+  --sb-alpha: .38;
+  /* lo pisa JS desde el slider de Ajustes */
+  --sb-blur: 24px;
+  /* lo pisa JS desde el slider de Ajustes */
+  --app-blur: 10px;
+  /* blur de .main-content (= sb-blur × 0.42); lo pisa JS */
+  --sb-idle: rgba(255, 255, 255, .08);
+  --sb-row-hover: rgba(255, 255, 255, .07);
+  --sb-ink: #14141f;
+  /* ícono sobre la burbuja blanca */
+  --sb-ring: 0 0 0 3px rgba(255, 255, 255, .6);
+}
+
+/* tamaño de burbuja vigente según el estado (lo usan íconos, filas y botón) */
+.sidebar {
+  --bub: var(--sb-bubble-x);
+}
+
+.sidebar.collapsed {
+  --bub: var(--sb-bubble);
+}
+
+/* ── 2. LAYOUT GENERAL ────────────────────────────────────────────────── */
+.dash {
+  grid-template-columns: var(--sb-w-open) 1fr;
+  transition: grid-template-columns var(--sb-dur) var(--sb-ease);
+}
+
+.dash.collapsed {
+  grid-template-columns: var(--sb-w-closed) 1fr;
+}
+
+/* Contraída integrada: el vidrio lo pinta .dash entero (barra + panel = un solo bloque, sin costura).
+   .dash ya es contexto de apilamiento (z-index:1), así que el ::before queda detrás de ambos. */
+.dash::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: rgba(0, 0, 0, .15);
+  -webkit-backdrop-filter: blur(var(--app-blur));
+  backdrop-filter: blur(var(--app-blur));
+  opacity: 0;
+  transition: opacity var(--sb-dur) var(--sb-ease);
+}
+
+.dash.collapsed::before {
+  opacity: 1;
+}
+
+/* el inline style de updateAppearance() pone el blur en .main-content: en contraída lo pasa .dash */
+.dash.collapsed .main-content {
+  background: transparent;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* el header de cada panel mide lo mismo que el de la barra → los bordes forman una sola línea */
+.panel-header {
+  min-height: var(--hdr-h);
+  border-bottom-color: var(--line-h);
+}
+
+/* ── 3. CONTENEDOR: el vidrio vive en ::before (no en .sidebar) ───────── */
+.sidebar {
+  position: relative;
+  isolation: isolate;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: none;
+  border: 0;
+}
+
+.sidebar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(var(--sb-tint), var(--sb-alpha));
+  -webkit-backdrop-filter: blur(var(--sb-blur)) saturate(1.3);
+  backdrop-filter: blur(var(--sb-blur)) saturate(1.3);
+  border-right: 1px solid var(--line-h);
+  transition: opacity var(--sb-dur) var(--sb-ease);
+}
+
+/* contraída: la columna no pinta nada propio; el vidrio es el de .dash */
+.sidebar.collapsed::before {
+  opacity: 0;
+}
+
+/* ── 4. CABECERA, DIVISOR Y RELOJ ─────────────────────────────────────── */
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  /* alto = --hdr-h incluyendo el divisor de 1px; logo centrado sobre la columna de burbujas */
+  height: calc(var(--hdr-h) - 1px);
+  padding: 0 calc(var(--sb-pad) + 1px + (var(--bub) - 40px) / 2);
+  transition: padding var(--sb-dur) var(--sb-ease);
+}
+
+.app-icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, .12);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+}
+
+.app-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.app-name {
+  font-size: 15px;
+  font-weight: 650;
+  color: #fff;
+  letter-spacing: -.2px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .45);
+  white-space: nowrap;
+  transition: opacity .2s, transform var(--sb-dur) var(--sb-ease);
+}
+
+.sidebar-divider {
+  height: 1px;
+  flex-shrink: 0;
+  margin: 0 var(--sb-pad);
+  background: rgba(255, 255, 255, .10);
+}
+
+/* el divisor del header va de borde a borde y continúa el borde de .panel-header */
+.sidebar-header+.sidebar-divider {
+  margin: 0;
+  background: var(--line-h);
+}
+
+.sidebar-clock {
+  flex-shrink: 0;
+  padding: 16px calc(var(--sb-pad) + 2px) 10px;
+  transition: padding var(--sb-dur) var(--sb-ease);
+}
+
+.clock-time {
+  font-size: 22px;
+  font-weight: 300;
+  color: #fff;
+  letter-spacing: -.6px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .45);
+  transition: font-size var(--sb-dur) var(--sb-ease);
+}
+
+.clock-ap {
+  font-size: .62em;
+  font-weight: 500;
+  margin-left: .3em;
+  opacity: .7;
+  letter-spacing: .2px;
+}
+
+.clock-date {
+  font-size: 11.5px;
+  margin-top: 6px;
+  color: rgba(255, 255, 255, .6);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .45);
+  white-space: nowrap;
+  transition: opacity .2s, transform var(--sb-dur) var(--sb-ease);
+}
+
+/* expandida: se oculta el divisor de debajo del reloj (queda solo el del header) */
+.sidebar:not(.collapsed) .sidebar-clock+.sidebar-divider {
+  display: none;
+}
+
+/* contraída: logo + hora centrados. Los textos se desvanecen (no display:none) */
+.sidebar.collapsed .sidebar-header {
+  justify-content: center;
+  padding: 0;
+}
+
+.sidebar.collapsed .app-name,
+.sidebar.collapsed .clock-date {
+  opacity: 0;
+  width: 0;
+  overflow: hidden;
+  position: absolute;
+  pointer-events: none;
+  transform: translateX(-6px);
+}
+
+.sidebar.collapsed .sidebar-clock {
+  padding: 12px 4px;
+  text-align: center;
+}
+
+.sidebar.collapsed .clock-time {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -.3px;
+  white-space: nowrap;
+}
+
+.sidebar.collapsed .clock-ap {
+  display: block;
+  margin: 3px 0 0;
+  font-size: 10px;
+}
+
+/* ── 5. NAVEGACIÓN: lista (expandida) y cápsula (contraída) ───────────── */
+/* La caja del nav nunca cambia de forma de golpe: siempre ocupa el ancho de la columna
+   y en contraída se angosta con un margin animado. El vidrio de la cápsula vive en ::before
+   con un ancho propio que no se estira hacia el panel → al expandir no se deforma, solo se desvanece. */
+.sidebar-nav {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sb-gap);
+  margin: 4px 0 0;
+  padding: 8px var(--sb-pad);
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border: 1px solid transparent;
+  transition: margin var(--sb-dur) var(--sb-ease), padding var(--sb-dur) var(--sb-ease),
+    gap var(--sb-dur) var(--sb-ease);
+}
+
+.sidebar-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.sidebar-nav::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -1px;
+  bottom: -1px;
+  /* expandida: abraza la columna de íconos (invisible) */
+  left: calc(var(--sb-pad) - 9px);
+  width: calc(var(--bub) + 18px);
+  border-radius: 999px;
+  background: rgba(var(--sb-tint), var(--sb-alpha));
+  -webkit-backdrop-filter: blur(var(--sb-blur)) saturate(1.4);
+  backdrop-filter: blur(var(--sb-blur)) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .25), inset 0 1px 0 rgba(255, 255, 255, .18);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .18s var(--sb-ease), left var(--sb-dur) var(--sb-ease), width var(--sb-dur) var(--sb-ease);
+}
+
+.sidebar.collapsed .sidebar-nav {
+  /* (88 − 62) / 2 = 13px a cada lado → cápsula de 8 + 44 + 8 + bordes */
+  margin: 4px calc((var(--sb-w-closed) - var(--bub) - 18px) / 2) 0;
+  padding: 8px;
+  gap: var(--sb-gap-c);
+  overflow: visible;
+  /* el círculo activo sobresale de la cápsula */
+}
+
+.sidebar.collapsed .sidebar-nav::before {
+  left: -1px;
+  width: calc(var(--bub) + 18px);
+  /* en px, no en %: así el ancho no se estira mientras el nav se ensancha */
+  opacity: 1;
+  transition: opacity var(--sb-dur) var(--sb-ease), left var(--sb-dur) var(--sb-ease), width var(--sb-dur) var(--sb-ease);
+}
+
+/* ── 6. ÍTEMS Y BURBUJAS ──────────────────────────────────────────────── */
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: var(--bub);
+  padding: 0 12px 0 0;
+  border: 0;
+  background: none;
+  border-radius: 999px;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  color: rgba(255, 255, 255, .72);
+  position: relative;
+  outline: none;
+  transition: gap var(--sb-dur) var(--sb-ease), height var(--sb-dur) var(--sb-ease), background-color .15s;
+}
+
+.nav-icon {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 var(--bub);
+  width: var(--bub);
+  height: var(--bub);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--sb-idle);
+  color: inherit;
+  /* al apagarse vuelve a claro sin retraso */
+  transition: background-color .2s, color .2s, box-shadow .2s, transform .18s,
+    width var(--sb-dur) var(--sb-ease), height var(--sb-dur) var(--sb-ease), flex-basis var(--sb-dur) var(--sb-ease);
+}
+
+.nav-icon svg {
+  width: 18px;
+  height: 18px;
+  transition: filter .2s, width var(--sb-dur) var(--sb-ease), height var(--sb-dur) var(--sb-ease);
+}
+
+.sidebar.collapsed .nav-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.nav-label {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -.1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgba(255, 255, 255, .82);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .45);
+  transition: opacity .2s, transform var(--sb-dur) var(--sb-ease), color .2s;
+}
+
+/* expandida: hover sobre la fila entera (la burbuja no se agranda) */
+.sidebar:not(.collapsed) .nav-item:hover {
+  background: var(--sb-row-hover);
+}
+
+.sidebar:not(.collapsed) .nav-item:hover .nav-icon {
+  color: #fff;
+}
+
+.nav-item:hover .nav-label,
+.nav-item.active .nav-label {
+  color: #fff;
+}
+
+.nav-item.active .nav-label {
+  font-weight: 600;
+}
+
+.nav-item:active .nav-icon {
+  transform: scale(.94);
+}
+
+/* contraída: solo íconos, sueltos dentro de la cápsula */
+.sidebar.collapsed .nav-item {
+  gap: 0;
+  width: var(--bub);
+  padding: 0;
+}
+
+.sidebar.collapsed .nav-label {
+  opacity: 0;
+  width: 0;
+  transform: translateX(-6px);
+  pointer-events: none;
+}
+
+.sidebar.collapsed .sidebar-nav .nav-icon {
+  background: transparent;
+}
+
+/* contraída: el hover ilumina el ícono (blanco + halo suave), sin círculo detrás */
+.sidebar.collapsed .sidebar-nav .nav-item:not(.active):hover .nav-icon,
+.sidebar.collapsed .nav-item-settings:not(.active):hover .nav-icon {
+  color: #fff;
+}
+
+.sidebar.collapsed .sidebar-nav .nav-item:not(.active):hover .nav-icon {
+  background: transparent;
+}
+
+.sidebar.collapsed .nav-item:not(.active):hover .nav-icon svg,
+.sidebar.collapsed .sidebar-toggle:hover svg {
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, .55)) drop-shadow(0 0 1px rgba(255, 255, 255, .8));
+}
+
+/* activo del nav: la burbuja blanca la pone el indicador; el ícono se oscurece ~60 ms después */
+.sidebar-nav .nav-item.active .nav-icon,
+.sidebar-nav .nav-item.active:hover .nav-icon {
+  background: transparent;
+  box-shadow: none;
+  color: var(--sb-ink);
+  transition: background-color .2s, color .2s .06s, box-shadow .2s, transform .18s,
+    width var(--sb-dur) var(--sb-ease), height var(--sb-dur) var(--sb-ease), flex-basis var(--sb-dur) var(--sb-ease);
+}
+
+/* ── 7. INDICADOR DESLIZANTE (burbuja blanca) ─────────────────────────── */
+.nav-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--bub);
+  height: var(--bub);
+  border-radius: 50%;
+  background: #fff;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .35);
+  translate: var(--ind-x, 0px) var(--ind-y, 0px);
+  scale: var(--ind-k, 1);
+  /* 1 en expandida; en la cápsula crece a (burbuja + --sb-pop) / burbuja */
+  transition: translate var(--sb-slide) var(--sb-slide-ease), scale var(--sb-dur) var(--sb-ease), opacity .2s;
+  will-change: translate, scale;
+}
+
+.nav-indicator.visible {
+  opacity: 1;
+}
+
+/* no-anim: sigue el layout cuadro a cuadro (contraer/expandir) sin viajar */
+.nav-indicator.no-anim {
+  transition: scale var(--sb-dur) var(--sb-ease), opacity .2s;
+}
+
+/* snap: primera aparición (desde Dashboard o Ajustes) → se coloca en su lugar, solo fade-in */
+.nav-indicator.snap {
+  transition: opacity .2s;
+}
+
+/* ── 8. PIE: AJUSTES Y BOTÓN DE CONTRAER ──────────────────────────────── */
+.sidebar-spacer {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.sidebar-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 10px calc(var(--sb-pad) + 1px) 14px;
+}
+
+/* expandida: línea de borde a borde que separa el pie */
+.sidebar:not(.collapsed) .sidebar-footer {
+  box-shadow: inset 0 1px 0 var(--line-h);
+}
+
+.sidebar-footer .nav-item-settings {
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar-toggle {
+  flex: 0 0 var(--bub);
+  width: var(--bub);
+  height: var(--bub);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, .72);
+  cursor: pointer;
+  outline: none;
+  transition: background-color .2s, color .2s, transform .18s;
+}
+
+.sidebar-toggle svg {
+  width: 20px;
+  height: 20px;
+  transition: filter .2s, transform var(--sb-dur) var(--sb-ease);
+}
+
+.sidebar-toggle:hover {
+  background: var(--sb-row-hover);
+  color: #fff;
+}
+
+.sidebar-toggle:active {
+  transform: scale(.94);
+}
+
+.sidebar.collapsed .sidebar-toggle svg {
+  transform: scaleX(-1);
+}
+
+/* la flecha apunta a expandir */
+
+.sidebar.collapsed .sidebar-footer {
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 0 16px;
+}
+
+.sidebar.collapsed .sidebar-footer .nav-item-settings {
+  flex: 0 0 auto;
+}
+
+/* Ajustes activo: burbuja blanca estática (vive fuera de la cápsula, no usa el indicador) */
+.nav-item-settings.active .nav-icon {
+  background: #fff;
+  color: var(--sb-ink);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .35);
+}
+
+/* contraída: Ajustes y expandir son burbujas de vidrio sueltas */
+.sidebar.collapsed .nav-item-settings .nav-icon,
+.sidebar.collapsed .sidebar-toggle {
+  background: rgba(var(--sb-tint), var(--sb-alpha));
+  -webkit-backdrop-filter: blur(var(--sb-blur)) saturate(1.4);
+  backdrop-filter: blur(var(--sb-blur)) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .2), inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+
+.sidebar.collapsed .nav-item-settings.active .nav-icon {
+  background: #fff;
+  color: var(--sb-ink);
+}
+
+/* ── 9. FOCO POR TECLADO ──────────────────────────────────────────────── */
+/* anula el aro genérico de polish.css (que rodearía la fila entera) y lo pone en la burbuja */
+.sidebar .nav-item:focus-visible {
+  box-shadow: none;
+}
+
+.sidebar .nav-item:focus-visible .nav-icon,
+.sidebar .sidebar-toggle:focus-visible {
+  box-shadow: var(--sb-ring);
+}
+
+/* ── 10. VENTANAS BAJAS ───────────────────────────────────────────────── */
+/* la expandida entra holgada hasta ~620px; lo que se ajusta es la cápsula */
+@media (max-height: 700px) {
+  :root {
+    --sb-bubble: 40px;
+    --sb-gap-c: 8px;
+  }
+}
+
+@media (max-height: 620px) {
+  :root {
+    --sb-bubble: 36px;
+    --sb-bubble-x: 34px;
+    --sb-gap: 4px;
+    --sb-gap-c: 8px;
+  }
+
+  .sidebar-clock {
+    display: none;
+  }
+
+  .sidebar.collapsed .sidebar-clock+.sidebar-divider {
+    display: none;
+  }
+}
+
+/* Ventana demasiado baja para la cápsula completa: la cápsula scrollea (el círculo se recorta).
+   Acá el vidrio pasa al propio nav, porque un ::before se iría con el scroll. */
+@media (min-height: 621px) and (max-height: 640px),
+(max-height: 565px) {
+  .sidebar.collapsed .sidebar-nav {
+    overflow-y: auto;
+    border-radius: 999px;
+    background: rgba(var(--sb-tint), var(--sb-alpha));
+    -webkit-backdrop-filter: blur(var(--sb-blur)) saturate(1.4);
+    backdrop-filter: blur(var(--sb-blur)) saturate(1.4);
+    border-color: rgba(255, 255, 255, .14);
+  }
+
+  .sidebar.collapsed .sidebar-nav::before {
+    opacity: 0;
+  }
+}
+
+/* ── 11. NAV EXPANDIDO CON SCROLL: degradado arriba/abajo ─────────────── */
+.sidebar:not(.collapsed) .sidebar-nav.fade-t {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px);
+  mask-image: linear-gradient(to bottom, transparent, #000 24px);
+}
+
+.sidebar:not(.collapsed) .sidebar-nav.fade-b {
+  -webkit-mask-image: linear-gradient(to top, transparent, #000 24px);
+  mask-image: linear-gradient(to top, transparent, #000 24px);
+}
+
+.sidebar:not(.collapsed) .sidebar-nav.fade-t.fade-b {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+
+/* ── 12. TOOLTIP DE LA BARRA CONTRAÍDA (vive en <body>, lo mueve JS) ──── */
+.sb-tip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9000;
+  pointer-events: none;
+  padding: 6px 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: #fff;
+  white-space: nowrap;
+  background: rgba(var(--sb-tint), .82);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .3);
+  opacity: 0;
+  translate: -4px -50%;
+  transition: opacity .15s, translate .15s var(--sb-ease);
+}
+
+.sb-tip.visible {
+  opacity: 1;
+  translate: 0 -50%;
+}
+
+/* ── 13. MOVIMIENTO REDUCIDO (salvo que Ajustes fuerce las animaciones) ── */
+@media (prefers-reduced-motion: reduce) {
+
+  html:not(.force-motion) .sidebar *,
+  html:not(.force-motion) .sidebar::before,
+  html:not(.force-motion) .sidebar-nav::before,
+  html:not(.force-motion) .dash,
+  html:not(.force-motion) .dash::before,
+  html:not(.force-motion) .sb-tip {
+    transition-duration: .01ms !important;
+  }
+}

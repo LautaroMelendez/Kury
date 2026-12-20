@@ -1,0 +1,153 @@
+name: Build & Publish Kury Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version a compilar y publicar (ej: 1.0.0 o 1.1.0-beta.1)'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Determinar version y canal
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $raw = "${{ github.event.inputs.version }}".Trim()
+          } else {
+            $raw = "${{ github.ref_name }}".Trim()
+          }
+          $ver = $raw.TrimStart('v', 'V')
+          $tag = "v$ver"
+          $isPre = $ver -match '-(alpha|beta|rc)'
+          $channel = if ($isPre) { "beta" } else { "stable" }
+
+          "VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "IS_PRERELEASE=$($isPre.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CHANNEL=$channel" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Compilando Kury $tag (canal: $channel)"
+
+      - name: Estampar APP_VERSION en main.py y verificar sintaxis
+        shell: pwsh
+        run: |
+          python -c "import pathlib, re, os; p = pathlib.Path('main.py'); txt = p.read_text(encoding='utf-8'); ver = os.environ['VERSION']; nuevo, n = re.subn(r\"^APP_VERSION\s*=\s*['\\\"][^'\\\"]+['\\\"]\", f\"APP_VERSION     = '{ver}'\", txt, count=1, flags=re.M); assert n == 1, 'No se encontro APP_VERSION'; p.write_text(nuevo, encoding='utf-8')"
+          python -m py_compile main.py
+
+      - name: Instalar dependencias
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Compilar Kury.exe con PyInstaller
+        shell: pwsh
+        run: |
+          python -m PyInstaller Kury.spec --noconfirm --clean
+          if (-not (Test-Path "dist\Kury.exe")) {
+            throw "No se genero dist\Kury.exe"
+          }
+
+      - name: Compilar instalador con Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+          }
+          & $iscc "/DMyAppVersion=$env:VERSION" "instaler.iss"
+          $inst = "dist\Kury_v$($env:VERSION)_instalador.exe"
+          if (-not (Test-Path $inst)) {
+            throw "No se genero el instalador $inst"
+          }
+
+      - name: Generar manifiesto latest.json con SHA-256
+        shell: pwsh
+        run: |
+          $repo = "${{ github.repository }}"
+          $ver = $env:VERSION
+          $tag = $env:TAG
+          $channel = $env:CHANNEL
+          $instName = "Kury_v${ver}_instalador.exe"
+          $instPath = "dist\$instName"
+          $exePath = "dist\Kury.exe"
+
+          $instSha = (Get-FileHash -Path $instPath -Algorithm SHA256).Hash.ToLower()
+          $exeSha  = (Get-FileHash -Path $exePath -Algorithm SHA256).Hash.ToLower()
+
+          $prevTag = git describe --tags --abbrev=0 "$tag^" 2>$null
+          if ($LASTEXITCODE -eq 0 -and $prevTag) {
+            $notes = (git log "$prevTag..HEAD" --pretty=format:"• %s" -n 8) -join "`n"
+          } else {
+            $notes = (git log --pretty=format:"• %s" -n 5) -join "`n"
+          }
+          if (-not $notes) { $notes = "Actualización de Kury v$ver" }
+
+          $manifest = [ordered]@{
+            version          = $ver
+            channel          = $channel
+            published_at     = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            kind             = "installer"
+            download_url     = "https://github.com/$repo/releases/download/$tag/$instName"
+            installer_sha256 = $instSha
+            sha256           = $instSha
+            portable_url     = "https://github.com/$repo/releases/download/$tag/Kury.exe"
+            portable_sha256  = $exeSha
+            novedades        = $notes
+          }
+
+          $outFile = if ($channel -eq "beta") { "dist\latest-beta.json" } else { "dist\latest.json" }
+          $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path $outFile -Encoding UTF8
+          Write-Host "Manifiesto generado en ${outFile}:"
+          Get-Content $outFile
+
+      - name: Publicar en GitHub Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:TAG
+          $ver = $env:VERSION
+          $instPath = "dist\Kury_v${ver}_instalador.exe"
+          $exePath = "dist\Kury.exe"
+
+          if ($env:IS_PRERELEASE -eq "true") {
+            gh release delete $tag --yes 2>$null
+            gh release create $tag $instPath $exePath "dist\latest-beta.json" `
+              --title "Kury $tag (Beta)" `
+              --generate-notes `
+              --prerelease
+
+            gh release delete beta --cleanup-tag --yes 2>$null
+            gh release create beta "dist\latest-beta.json" `
+              --title "Canal Beta (último manifiesto)" `
+              --notes "Manifiesto automático apuntando a $tag" `
+              --prerelease
+          } else {
+            gh release delete $tag --yes 2>$null
+            gh release create $tag $instPath $exePath "dist\latest.json" `
+              --title "Kury $tag" `
+              --generate-notes `
+              --latest
+          }

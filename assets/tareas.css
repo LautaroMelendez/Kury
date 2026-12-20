@@ -1,0 +1,135 @@
+/* ═════════════════════════════════════════════════════════════════════════
+   TAREAS — Kanban limpio sin barras laterales de color, con subtareas,
+   alta rápida y drag entre columnas. Usa exclusivamente tokens de polish.css.
+   ═════════════════════════════════════════════════════════════════════════ */
+
+#panel-tareas {
+  --tono-todo: #e74c3c;
+  --tono-doing: #f39c12;
+  --tono-done: #27ae60;
+}
+
+#panel-tareas .panel-header { flex-wrap: wrap; row-gap: 10px; }
+#panel-tareas .tk-head-left { display: flex; align-items: baseline; min-width: 0; flex: 1 1 auto; }
+#panel-tareas .tk-head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#panel-tareas #task-search { width: 175px; }
+
+#panel-tareas .tk-clear-btn {
+  height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line);
+  background: transparent; color: var(--text-3); font: inherit; font-size: 12px; font-weight: 550;
+  cursor: pointer; transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+#panel-tareas .tk-clear-btn:hover { background: rgba(248, 113, 113, 0.14); border-color: rgba(248, 113, 113, 0.35); color: var(--danger); }
+#panel-tareas .tk-clear-btn[hidden] { display: none !important; }
+
+#panel-tareas .tasks-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; height: auto; }
+
+#panel-tareas .task-col {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 240px;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transition: border-color 0.15s, background 0.15s;
+}
+#panel-tareas .task-col.drop-over { border-color: var(--line-2); background: var(--surface-2); }
+
+#panel-tareas .task-col-header {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; font-weight: 650; color: var(--text-2);
+  text-transform: uppercase; letter-spacing: 0.55px; margin-bottom: 2px;
+}
+#panel-tareas .task-col-count {
+  margin-left: auto; background: rgba(255, 255, 255, 0.08); border-radius: 999px;
+  padding: 2px 9px; font-size: 11px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums;
+}
+
+#panel-tareas #col-todo, #panel-tareas #col-doing, #panel-tareas #col-done { display: flex; flex-direction: column; gap: 8px; min-height: 36px; }
+#panel-tareas .tk-col-empty { padding: 16px 8px; text-align: center; font-size: 12px; color: var(--text-3); border-radius: var(--r-md); border: 1px dashed var(--line); }
+
+/* Tarjeta limpia: borde uniforme 1px sin barra lateral */
+#panel-tareas .task-card {
+  --pcol: var(--text-3);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 13px;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--line);
+  transition: background 0.15s, border-color 0.15s, transform 0.15s, opacity 0.15s;
+}
+#panel-tareas .task-card[data-priority="high"] { --pcol: var(--tono-todo); }
+#panel-tareas .task-card[data-priority="med"]  { --pcol: var(--tono-doing); }
+#panel-tareas .task-card[data-priority="low"]  { --pcol: var(--tono-done); }
+
+#panel-tareas .task-card:hover { background: var(--surface-2); border-color: var(--line-2); transform: translateY(-1px); }
+#panel-tareas .task-card.is-done { opacity: 0.58; background: rgba(255, 255, 255, 0.025); }
+
+#panel-tareas .tk-card-top { display: flex; align-items: flex-start; gap: 9px; }
+#panel-tareas .tk-card-top .itin-cb { margin-top: 1px; --c: var(--tono-done); }
+#panel-tareas .task-card-title { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 550; line-height: 1.38; color: var(--text); overflow-wrap: anywhere; cursor: pointer; }
+#panel-tareas .task-card.is-done .task-card-title { text-decoration: line-through; color: var(--text-3); }
+
+#panel-tareas .tk-card-iconbtn {
+  width: 24px; height: 24px; border-radius: 6px; border: 0; background: transparent; color: var(--text-3);
+  display: grid; place-items: center; cursor: pointer; opacity: 0; flex-shrink: 0; padding: 0;
+  transition: opacity 0.14s, background 0.14s, color 0.14s;
+}
+#panel-tareas .tk-card-iconbtn svg { width: 13px; height: 13px; pointer-events: none; }
+#panel-tareas .task-card:hover .tk-card-iconbtn, #panel-tareas .tk-card-iconbtn:focus-visible { opacity: 1; }
+#panel-tareas .tk-card-iconbtn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+
+#panel-tareas .tk-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-left: 25px; }
+#panel-tareas .tk-prio-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 550; color: var(--text-2);
+}
+#panel-tareas .tk-prio-pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--pcol); }
+
+#panel-tareas .tk-steps-pill {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.05); color: var(--text-2);
+  font: inherit; font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+#panel-tareas .tk-steps-pill:hover { background: var(--surface-2); color: #fff; }
+#panel-tareas .tk-steps-pill.all-done { color: var(--ok); border-color: rgba(74, 222, 128, 0.3); }
+#panel-tareas .task-vence { margin-left: auto; font-size: 11px; font-weight: 550; font-variant-numeric: tabular-nums; }
+
+#panel-tareas .tk-detail { padding-left: 25px; display: flex; flex-direction: column; gap: 6px; }
+#panel-tareas .tk-notes { font-size: 12px; line-height: 1.45; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+#panel-tareas .tk-steps { display: flex; flex-direction: column; gap: 4px; }
+#panel-tareas .tk-step { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; line-height: 1.35; color: var(--text); cursor: pointer; }
+#panel-tareas .tk-step input { margin-top: 1px; --c: var(--accent); }
+#panel-tareas .tk-step.done > span { text-decoration: line-through; color: var(--text-3); }
+
+#panel-tareas .tk-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding-left: 25px; }
+#panel-tareas .task-move-btn {
+  font-size: 11px; font-weight: 550; padding: 3px 9px; border: 1px solid var(--line); border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03); color: var(--text-2); cursor: pointer; font-family: inherit;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+#panel-tareas .task-move-btn:hover { background: var(--surface-2); border-color: var(--line-2); color: #fff; }
+
+#panel-tareas .tk-quick { display: flex; gap: 6px; margin-top: 2px; }
+#panel-tareas .tk-quick input {
+  flex: 1; min-width: 0; height: 32px; padding: 0 11px; border-radius: var(--r-sm);
+  border: 1px dashed var(--line-2); background: rgba(255, 255, 255, 0.03); color: var(--text);
+  font: inherit; font-size: 12.5px; outline: none; transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+#panel-tareas .tk-quick input::placeholder { color: var(--text-3); }
+#panel-tareas .tk-quick input:focus { border-style: solid; border-color: rgba(129, 140, 248, 0.7); background: rgba(255, 255, 255, 0.07); box-shadow: var(--ring); }
+#panel-tareas .tk-quick button { width: 32px; height: 32px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--text-2); font-size: 16px; line-height: 1; cursor: pointer; flex-shrink: 0; }
+#panel-tareas .tk-quick button:hover { background: var(--surface-2); color: #fff; }
+
+#modal-task .modal-box { width: 420px; }
+#modal-task .tk-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+@media (max-width: 980px) { #panel-tareas .tasks-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { html:not(.force-motion) #panel-tareas .task-card:hover { transform: none; } }

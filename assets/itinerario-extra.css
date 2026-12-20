@@ -1,0 +1,277 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   Itinerario: actividades con fecha, borrado por día y card de cumplimiento
+   Se carga al final (después de dashboard.css). Solo usa tokens de polish.css.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* Etiqueta de actividad con fecha (Única / Cada 2 sem. / Mensual) */
+.itin-tag {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.5;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+/* Modal de actividad: resumen de repetición al editar y error de fecha */
+.itin-rep-info {
+  font-size: 12px;
+  color: var(--text-3);
+  margin: -4px 0 14px;
+}
+.itin-rep-info[hidden] { display: none; }
+.modal-field input.itin-err {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, .25);
+}
+
+/* Modal de borrado */
+.itin-borrar-texto {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text);
+  margin: 2px 0 6px;
+}
+.itin-borrar-fecha {
+  font-size: 12px;
+  color: var(--text-3);
+  margin: 0 0 6px;
+}
+
+/* Grilla del Dashboard (el selector con #panel-dashboard es necesario: dashboard.css lo usa).
+   Fila de arriba (Jornada + Finanzas) = alto justo de su contenido y más compacta;
+   la de abajo (Itinerario + Tareas) toma todo el alto que sobra → entra sin scroll. */
+#panel-dashboard .db-grid {
+  grid-template-rows: auto 1fr;
+  grid-auto-rows: auto;
+}
+#panel-dashboard .db-card-jornada,
+#panel-dashboard .db-card-fin {
+  padding: 15px 18px;
+  gap: 10px;
+  min-height: 0;
+}
+#panel-dashboard .db-card-jornada .db-card-cuerpo,
+#panel-dashboard .db-card-fin .db-card-cuerpo { gap: 6px; }
+#panel-dashboard .db-card-jornada .db-pill { height: 32px; }
+#panel-dashboard .db-card-jornada .db-card-acciones { margin-top: 2px; }
+
+/* Card Itinerario fusionada: Día (por defecto) / Semana / Mes / Año */
+#panel-dashboard .db-card-agenda { overflow: hidden; }
+.db-card-agenda .db-ag-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.db-ag-tabs { align-self: flex-start; flex-shrink: 0; }
+.db-ag-stats {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.db-ag-izq { display: flex; flex-flow: row wrap; align-items: baseline; column-gap: 10px; row-gap: 0; min-width: 0; }
+.db-ag-stats [hidden], .db-dia-lista[hidden] { display: none !important; }
+
+/* Lista de cosas por hacer hoy */
+.db-dia-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* base 0: no suma alto a la card; crece con el espacio libre y scrollea por dentro */
+  flex: 1 1 0;
+  min-height: 56px;
+  overflow-y: auto;
+}
+.db-dia-fila {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 13px;
+  line-height: 1.3;
+  min-width: 0;
+}
+.db-dia-fila .db-itin-punto { flex-shrink: 0; }
+.db-dia-hora {
+  flex-shrink: 0;
+  min-width: 38px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+.db-dia-texto {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.db-dia-estado {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--accent);
+}
+.db-dia-fila.hecha .db-dia-texto { color: var(--text-3); text-decoration: line-through; }
+.db-dia-fila.hecha .db-itin-punto { opacity: .4; }
+.db-dia-fila.actual .db-dia-hora { color: var(--accent); }
+.db-dia-vacio { font-size: 12px; color: var(--text-3); padding: 4px 0; }
+
+/* Barras de Semana / Mes / Año */
+.db-cumpl-barras {
+  flex: 1 1 140px;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 420px;
+  margin-left: auto;
+}
+.db-cumpl-barra {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.db-cumpl-track {
+  width: 100%;
+  height: 28px;
+  display: flex;
+  align-items: flex-end;
+  border-radius: 4px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.db-cumpl-track i {
+  display: block;
+  width: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+  transition: height .25s ease;
+}
+.db-cumpl-barra.vacia .db-cumpl-track { opacity: .4; }
+.db-cumpl-barra small {
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not(.force-motion) .db-cumpl-track i { transition: none; }
+}
+
+/* Semana / Mes / Año: el gráfico de barras ocupa el alto que sobra */
+.db-ag-mejor { flex-basis: 100%; margin-top: 2px; }
+.db-card-agenda:not([data-per="dia"]) .db-ag-stats {
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 10px;
+}
+.db-card-agenda:not([data-per="dia"]) .db-cumpl-barras {
+  flex: 1 1 0;
+  min-height: 44px;
+  max-width: none;
+  margin-left: 0;
+  width: 100%;
+  align-items: stretch;
+}
+.db-card-agenda:not([data-per="dia"]) .db-cumpl-track {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 28px;
+}
+
+/* Tareas: lista que ocupa el alto que sobra (no estira la card) */
+#panel-dashboard .db-card-tareas .db-card-cuerpo { flex: 1 1 auto; min-height: 0; }
+.db-tareas-lista {
+  min-height: 40px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.db-dia-estado.doing { color: var(--tono-doing); }
+
+/* ── Tildar desde el Dashboard ── */
+.db-dia-check {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--c, var(--line-2));
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+  transition: background .15s;
+}
+.db-dia-check:hover { background: var(--surface-2); }
+.db-dia-check[aria-pressed="true"] { background: var(--c, var(--accent)); }
+.db-dia-check[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border: solid #fff;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.db-dia-fila.hecha .db-dia-check { opacity: .55; }
+
+/* ── Racha y comparación con el período anterior ── */
+.db-ag-vs { flex-basis: 100%; }
+.db-ag-vs[data-tono="up"] { color: var(--ok); }
+.db-ag-vs[data-tono="down"] { color: var(--danger); }
+
+/* ── Resumen del día en el encabezado ── */
+.db-date-linea { display: flex; align-items: baseline; gap: 0; min-width: 0; }
+.db-resumen {
+  font-size: 13px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.db-resumen:not(:empty)::before { content: "·"; margin: 0 10px; }
+
+/* ── Aviso de superposición en el modal de actividad ── */
+.itin-solape {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--danger);
+  margin: -6px 0 14px;
+}
+.itin-solape[hidden] { display: none; }
+
+/* ── Fecha límite de tareas ── */
+.task-vence {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--text-3);
+}
+.task-vence[data-tono="late"] { color: var(--danger); }
+.task-vence[data-tono="hoy"] { color: var(--tono-doing, #f39c12); }
+.db-dia-estado.late { color: var(--danger); }
+.db-dia-estado.hoy { color: var(--tono-doing); }
+.db-dia-estado.soon, .db-dia-estado.ok { color: var(--text-3); font-weight: 450; }
+
+/* Respuestas del asistente con varias líneas */
+#db-asist-resp { white-space: pre-line; }

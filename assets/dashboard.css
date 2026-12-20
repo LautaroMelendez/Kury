@@ -1,0 +1,768 @@
+/* ═════════════════════════════════════════════════════════════════════════
+   DASHBOARD — asistente IA (izquierda) + 4 cards de resumen (derecha)
+   Se carga DESPUÉS de sidebar.css. Todo está acotado a #panel-dashboard.
+   Para volver al diseño anterior: borrá la línea
+   <link rel="stylesheet" href="dashboard.css"> y restaurá el markup del panel.
+   Solo usa tokens de polish.css: neutros translúcidos + índigo + --ok / --danger.
+   ═════════════════════════════════════════════════════════════════════════ */
+
+#panel-dashboard {
+  /* mismos colores semánticos de tareas que ya usan los KPIs de style.css (.db-kpi[data-tone]) */
+  --tono-todo: #e74c3c;
+  --tono-doing: #f39c12;
+  --tono-done: #27ae60;
+  overflow: hidden;
+  /* el que scrollea es .panel-body; el encabezado queda fijo */
+}
+
+/* ── ENCABEZADO (fijo): saludo + fecha a la izquierda, hora a la derecha ── */
+#panel-dashboard .db-head {
+  height: var(--hdr-h);
+  /* igual que el header de la barra → los bordes forman una sola línea */
+  padding: 0 24px;
+  gap: 24px;
+}
+
+#panel-dashboard .db-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+#panel-dashboard .db-greeting-text {
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#panel-dashboard .db-date-full {
+  font-size: 14px;
+  color: var(--text-3);
+}
+
+#panel-dashboard .db-time {
+  flex-shrink: 0;
+  text-align: right;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* ── CUERPO: dos columnas ≈ 42 % / 58 % ─────────────────────────────────── */
+#panel-dashboard .db-body {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+#panel-dashboard .db-split {
+  flex: 1 0 auto;
+  /* llena el alto disponible; si no entra, el body scrollea */
+  display: grid;
+  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+  gap: 24px;
+}
+
+/* ── ASISTENTE ──────────────────────────────────────────────────────────── */
+.db-asistente {
+  --orb: calc(clamp(200px, 34vh, 280px) * 1.08);
+  /* +8 % */
+  /* cuánto sube el anillo: 24 px en ventanas cómodas (≥ 680 px de alto), menos en las bajas para no pegarlo al encabezado */
+  --sube: clamp(0px, calc((100vh - 600px) * 0.3), 24px);
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* anillo + línea de estado suben juntos (--sube) sin mover el resto: es un desplazamiento visual, no cambia el alto */
+.db-asist-cabeza {
+  position: relative;
+  width: 100%;
+  top: calc(var(--sube) * -1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+}
+
+.db-orb-wrap {
+  position: relative;
+  width: min(var(--orb), calc(100% - 40px));
+  aspect-ratio: 1 / 1;
+  margin: 16px 0;
+  /* lugar para el anillo exterior (+16 px) */
+  flex-shrink: 0;
+}
+
+.db-orb {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--line-2);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+/* logo de la app (contorno, monocromo): 38 % del diámetro del anillo, así acompaña cualquier tamaño */
+.db-logo {
+  flex: none;
+  width: 50%;
+  height: auto;
+  color: var(--text-2);
+  /* el SVG usa currentColor */
+  opacity: 0.9;
+  transform: translateY(3px);
+  /* ajuste óptico */
+  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.35));
+}
+
+/* anillo exterior, muy fino, a +16 px del círculo */
+.db-halo,
+.db-arco {
+  position: absolute;
+  inset: -16px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.db-halo {
+  border: 1px solid var(--line);
+  opacity: 0.5;
+}
+
+/* arco que gira (solo visible al pensar) */
+.db-arco {
+  border: 2px solid transparent;
+  border-top-color: var(--accent);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+/* estados: se cambian con una clase en #db-asistente */
+.estado-reposo .db-halo {
+  animation: db-respira 4s ease-in-out infinite;
+}
+
+.estado-reposo .db-logo {
+  animation: db-logo-respira 4s ease-in-out infinite;
+}
+
+/* mismo ciclo que el anillo */
+
+.estado-escuchando .db-halo {
+  border-color: var(--line-2);
+  animation: db-respira 1.2s ease-in-out infinite;
+}
+
+.estado-escuchando .db-logo {
+  animation: db-logo-respira 1.2s ease-in-out infinite;
+}
+
+.estado-pensando .db-halo {
+  animation: none;
+  opacity: 0.5;
+}
+
+.estado-pensando .db-arco {
+  opacity: 1;
+  animation: db-gira 1s linear infinite;
+}
+
+.estado-pensando .db-logo {
+  animation: none;
+  opacity: 0.9;
+}
+
+/* el logo queda quieto: gira solo el arco */
+
+.estado-respondiendo .db-halo {
+  border-color: var(--line-2);
+  opacity: 0.9;
+  animation: none;
+}
+
+.estado-respondiendo .db-logo {
+  animation: none;
+  opacity: 1;
+}
+
+@keyframes db-respira {
+
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+
+  50% {
+    transform: scale(1.03);
+    opacity: 0.9;
+  }
+}
+
+@keyframes db-logo-respira {
+
+  0%,
+  100% {
+    opacity: 0.7;
+    transform: translateY(3px) scale(1);
+  }
+
+  50% {
+    opacity: 1;
+    transform: translateY(3px) scale(1.02);
+  }
+}
+
+@keyframes db-gira {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.db-asist-estado {
+  font-size: 13px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+/* zona de respuesta: alto fijo (no mueve el resto) + scroll fino */
+.db-asist-resp {
+  width: 100%;
+  max-width: 420px;
+  height: clamp(48px, 10vh, 96px);
+  overflow-y: auto;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text);
+  text-align: center;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.db-asist-resp.db-fade {
+  animation: db-aparece 0.3s ease-out;
+}
+
+@keyframes db-aparece {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* campo de entrada tipo píldora */
+.db-asist-input {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 420px;
+}
+
+.db-asist-campo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: var(--h-ctl);
+  padding: 0 4px 0 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line-2);
+  transition: box-shadow 0.15s;
+}
+
+.db-asist-campo:focus-within {
+  box-shadow: var(--ring);
+}
+
+.db-asist-campo input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.db-asist-campo input::placeholder {
+  color: var(--text-3);
+}
+
+.db-asist-mic {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.db-asist-mic:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.db-asist-mic svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* enviar: píldora blanca con ícono oscuro */
+.db-asist-send {
+  flex-shrink: 0;
+  width: 44px;
+  height: var(--h-ctl);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #14141f;
+  cursor: pointer;
+  transition: filter 0.15s;
+}
+
+.db-asist-send:hover {
+  filter: brightness(0.92);
+}
+
+.db-asist-send svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* sugerencias */
+.db-asist-sugs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 420px;
+}
+
+.db-sug {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.db-sug:hover {
+  background: var(--surface-2);
+  border-color: var(--line-2);
+  color: var(--text);
+}
+
+/* aviso corto (micrófono) */
+.db-aviso {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(28, 28, 38, 0.97);
+  border: 1px solid var(--line-2);
+  color: var(--text);
+  font-size: 12.5px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.db-aviso.on {
+  opacity: 1;
+}
+
+/* ── GRILLA 2×2 ─────────────────────────────────────────────────────────── */
+#panel-dashboard .db-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, 1fr);
+  /* se acomoda al contenido; si sobra alto, queda abajo */
+  gap: 14px;
+  min-width: 0;
+}
+
+#panel-dashboard .db-card {
+  grid-column: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 12px;
+  /* título → dato */
+  min-width: 0;
+  padding: 16px 18px;
+  background: rgba(255, 255, 255, 0.07);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  cursor: pointer;
+  container-type: inline-size;
+  transition: background 0.18s, border-color 0.18s, transform 0.18s;
+}
+
+#panel-dashboard .db-card:hover {
+  background: var(--surface-2);
+  border-color: var(--line-2);
+  transform: translateY(-2px);
+}
+
+#panel-dashboard .db-card:focus-visible {
+  outline: none;
+}
+
+#panel-dashboard .db-card-header {
+  margin-bottom: 0;
+  gap: 8px;
+}
+
+#panel-dashboard .db-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+#panel-dashboard .db-card-arrow {
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
+}
+
+/* el cuerpo va justo debajo del título: dato primero, detalle después */
+.db-card-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.db-card-dato[hidden] {
+  display: none;
+}
+
+.db-card-dato {
+  font-size: clamp(24px, min(4.2vh, 17cqw), 38px);
+  font-weight: 200;
+  line-height: 1.05;
+  letter-spacing: -0.5px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* los importes son más largos que un contador: arrancan más chicos */
+.db-card-fin .db-card-dato {
+  font-size: clamp(20px, min(4.2vh, 12.5cqw), 36px);
+}
+
+.db-card-unidad {
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text-3);
+  margin-left: 6px;
+}
+
+.db-card-det {
+  font-size: 12.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.db-card-det-par {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+.db-card-det-par span {
+  white-space: nowrap;
+}
+
+/* Jornada */
+.db-estado-linea {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+#panel-dashboard .db-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-3);
+  flex-shrink: 0;
+}
+
+#db-entrada-widget[data-estado="pausado"] .db-status-dot {
+  background: var(--text-2);
+}
+
+#db-entrada-widget[data-estado="corriendo"] .db-status-dot {
+  background: var(--ok);
+  animation: db-latido 1.8s ease-in-out infinite;
+}
+
+#db-entrada-widget[data-estado="detenido"] #db-entrada-estado {
+  color: var(--text-3);
+}
+
+@keyframes db-latido {
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.db-card-acciones {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.db-pill {
+  height: var(--h-ctl);
+  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 0;
+  background: #fff;
+  color: #14141f;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter 0.15s, background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.db-pill:hover {
+  filter: brightness(0.92);
+}
+
+.db-pill[hidden] {
+  display: none;
+}
+
+.db-pill-ghost {
+  background: transparent;
+  border: 1px solid var(--line-2);
+  color: var(--text-2);
+}
+
+.db-pill-ghost:hover {
+  filter: none;
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* Tareas: mini barra de 3 segmentos */
+.db-barra {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.db-barra span {
+  flex: 0 1 0;
+  min-width: 0;
+}
+
+.db-barra span[hidden] {
+  display: none;
+}
+
+.db-barra span[data-tono="todo"] {
+  background: var(--tono-todo);
+}
+
+.db-barra span[data-tono="doing"] {
+  background: var(--tono-doing);
+}
+
+.db-barra span[data-tono="done"] {
+  background: var(--tono-done);
+}
+
+.db-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.db-leyenda span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.db-leyenda i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.db-leyenda i[data-tono="todo"] {
+  background: var(--tono-todo);
+}
+
+.db-leyenda i[data-tono="doing"] {
+  background: var(--tono-doing);
+}
+
+.db-leyenda i[data-tono="done"] {
+  background: var(--tono-done);
+}
+
+.db-leyenda b {
+  font-weight: 500;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Itinerario */
+.db-itin-act {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.db-itin-punto {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--c, var(--text-3));
+}
+
+.db-itin-texto {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Finanzas */
+.db-fin-flujo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.db-fin-ing {
+  color: var(--ok);
+}
+
+.db-fin-gas {
+  color: var(--danger);
+}
+
+/* ── HORA DEL SIDEBAR ───────────────────────────────────────────────────────
+   Con el Dashboard abierto ya está la hora grande arriba: la mini hora del sidebar se oculta.
+   Se desvanece (no display:none) para que el nav no se mueva al cambiar de panel.
+   Sin JS: depende de que #panel-dashboard tenga .visible, que ya maneja showPanel(). */
+.sidebar-clock {
+  transition: padding var(--sb-dur) var(--sb-ease), opacity 0.2s ease, visibility 0.2s;
+}
+
+body:has(#panel-dashboard.visible) .sidebar-clock {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* ── AJUSTES DE TAMAÑO ──────────────────────────────────────────────────── */
+@media (max-width: 860px) {
+  #panel-dashboard .db-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .db-asistente {
+    padding: 8px 0 16px;
+  }
+}
+
+/* ── REDUCIR MOVIMIENTO (misma convención que sidebar.css / style.css) ──── */
+@media (prefers-reduced-motion: reduce) {
+
+  html:not(.force-motion) #panel-dashboard .db-halo,
+  html:not(.force-motion) #panel-dashboard .db-arco,
+  html:not(.force-motion) #panel-dashboard .db-logo,
+  html:not(.force-motion) #panel-dashboard .db-fade,
+  html:not(.force-motion) #panel-dashboard .db-status-dot {
+    animation: none !important;
+  }
+
+  html:not(.force-motion) #panel-dashboard .db-logo {
+    opacity: 0.9 !important;
+  }
+
+  /* fijo, en cualquier estado */
+  html:not(.force-motion) #panel-dashboard .db-card:hover {
+    transform: none;
+  }
+}
