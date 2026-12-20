@@ -53,7 +53,7 @@ LEGACY_NAMES    = ('MiDashboard', 'MiWorkspace')
 KEYRING_SERVICE = APP_NAME
 KEYRING_USER    = 'passwords_key'
 
-APP_VERSION     = '1.0.0'
+APP_VERSION     = '1.1.0'
 UPDATE_REPO     = 'LautaroMelendez/Kury'  # usuario/repositorio de GitHub donde publicás las versiones
 BACKUP_MAX      = 10
 
