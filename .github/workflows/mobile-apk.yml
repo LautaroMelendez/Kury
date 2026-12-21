@@ -1,0 +1,147 @@
+name: Build & Sign Kury Android APK
+
+on:
+  push:
+    tags:
+      - 'mobile-v*'
+    branches:
+      - 'fase2-mobile'
+      - 'main'
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/mobile-apk.yml'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version del APK (ej: 1.0.0)'
+        required: true
+        default: '1.0.0'
+      publicar_release:
+        description: 'Publicar en GitHub Releases para descargar directo desde el celular'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Determinar version y modo de publicacion
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            RAW="${{ github.event.inputs.version }}"
+            VER="${RAW#mobile-}"
+            VER="${VER#v}"
+            VER="${VER#V}"
+            PUB="${{ github.event.inputs.publicar_release }}"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            RAW="${{ github.ref_name }}"
+            VER="${RAW#mobile-}"
+            VER="${VER#v}"
+            VER="${VER#V}"
+            PUB="true"
+          else
+            VER="1.0.0-b${{ github.run_number }}"
+            PUB="false"
+          fi
+          TAG="mobile-v${VER}"
+          APK_NAME="Kury_Mobile_v${VER}.apk"
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
+          echo "PUBLISH_REL=$PUB" >> "$GITHUB_ENV"
+          echo "Compilando $APK_NAME (tag: $TAG, publicar_release: $PUB)"
+
+      - name: Verificar y decodificar Keystore de firma
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KS_PASS" ]; then
+            echo "::error::Faltan los GitHub Secrets ANDROID_KEYSTORE_BASE64 o ANDROID_KEYSTORE_PASSWORD. Ejecuta 'py -3.11 mobile/generar_keystore.py' en tu PC y cargalos en Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | tr -d ' \n\r\t' | base64 -d > "$RUNNER_TEMP/kury-release-key.p12"
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Configurar Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Validar Keystore PKCS12 con keytool
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          keytool -list -keystore "$RUNNER_TEMP/kury-release-key.p12" -storetype PKCS12 -storepass "$KS_PASS" -alias kury
+
+      - name: Generar proyecto Android con Capacitor e iconos
+        run: |
+          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --user --break-system-packages Pillow || sudo apt-get install -y python3-pil
+          cd mobile
+          npm install --no-audit --no-fund
+          npx cap add android
+          npx cap sync android
+          MOBILE_VERSION="$VER" python3 preparar_android.py
+
+      - name: Compilar APK Release con Gradle
+        run: |
+          cd mobile/android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Alinear y firmar APK (zipalign + apksigner)
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS_DIR=$(ls -d "$SDK_DIR/build-tools/"* | sort -V | tail -n 1)
+          echo "Usando build-tools: $BUILD_TOOLS_DIR"
+          UNSIGNED_APK=$(find mobile/android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$UNSIGNED_APK" ]; then
+            echo "::error::No se encontro el APK generado por Gradle"
+            exit 1
+          fi
+          "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$UNSIGNED_APK" "$RUNNER_TEMP/app-aligned.apk"
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks "$RUNNER_TEMP/kury-release-key.p12" \
+            --ks-type PKCS12 \
+            --ks-key-alias kury \
+            --ks-pass env:KS_PASS \
+            --key-pass env:KS_PASS \
+            --out "$GITHUB_WORKSPACE/$APK_NAME" \
+            "$RUNNER_TEMP/app-aligned.apk"
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$GITHUB_WORKSPACE/$APK_NAME"
+          ls -lh "$GITHUB_WORKSPACE/$APK_NAME"
+
+      - name: Subir APK firmado como Artefacto de GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kury_Mobile_v${{ env.VER }}_artifact
+          path: ${{ env.APK_NAME }}
+          if-no-files-found: error
+
+      - name: Publicar APK en GitHub Releases (sin pisar Latest de Windows)
+        if: env.PUBLISH_REL == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          gh release create "$TAG" "$GITHUB_WORKSPACE/$APK_NAME" \
+            --title "Kury Mobile v${VER} (Android)" \
+            --notes "APK nativo de Kury Mobile para Android conectado a Supabase. Descarga el archivo .apk desde tu celular e instalalo directamente." \
+            --latest=false

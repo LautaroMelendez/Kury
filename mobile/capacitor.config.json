@@ -1,0 +1,9 @@
+{
+  "appId": "com.lautaromelendez.kury",
+  "appName": "Kury",
+  "webDir": "www",
+  "backgroundColor": "#0c0c14",
+  "server": {
+    "androidScheme": "https"
+  }
+}

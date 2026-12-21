@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0c14">
+  <title>Kury Mobile</title>
+  <link rel="stylesheet" href="mobile.css">
+</head>
+<body>
+  <div class="app-shell">
+
+    <!-- TOP HEADER -->
+    <header class="m-header">
+      <div class="m-header-inner">
+        <div class="m-brand">
+          <button type="button" class="m-back-btn" id="hdr-back-btn" hidden aria-label="Volver">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M15 6l-6 6 6 6"/></svg>
+          </button>
+          <div class="m-logo-box" id="hdr-logo-box" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="12 2 22 20 15.5 16 12 20 8.5 16 2 20 12 2"/>
+            </svg>
+          </div>
+          <span class="m-header-title" id="hdr-title">Kury</span>
+        </div>
+
+        <button type="button" class="m-sync-pill" id="hdr-sync-pill" data-estado="off" title="Estado de sincronización">
+          <i class="m-sync-dot" aria-hidden="true"></i>
+          <span id="hdr-sync-txt">Conectar</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="m-main" id="m-main">
+
+      <!-- ═══ TAB 1: HOY ═══ -->
+      <section class="m-view active" id="view-hoy">
+        <div class="hoy-hero">
+          <div class="hoy-greet" id="hoy-greet">Hola</div>
+          <div class="hoy-date" id="hoy-date">—</div>
+          <div class="hoy-summary" id="hoy-summary"></div>
+        </div>
+
+        <!-- Card Jornada rápida -->
+        <div class="m-card" id="hoy-jornada-card">
+          <div class="m-card-head">
+            <span class="m-card-title">Jornada</span>
+            <button type="button" class="m-btn m-btn-sm" onclick="App.openSub('entrada')">Historial →</button>
+          </div>
+          <div class="m-row-between">
+            <div>
+              <div class="m-big-num" id="hoy-timer-val">00:00:00</div>
+              <div class="m-row" style="margin-top:4px;font-size:12.5px;color:var(--text-2)">
+                <span class="m-status-dot" id="hoy-timer-dot"></span>
+                <span id="hoy-timer-sub">Sin jornada activa</span>
+              </div>
+            </div>
+            <div class="m-row">
+              <button type="button" class="m-btn m-btn-primary" id="hoy-timer-toggle" onclick="App.timerToggle()">Iniciar</button>
+              <button type="button" class="m-btn m-btn-danger" id="hoy-timer-fin" onclick="App.timerOpenFinish()" hidden>Fin</button>
+            </div>
+          </div>
+          <div class="m-row" style="font-size:12px;color:var(--text-3);gap:14px">
+            <span>Hoy: <b style="color:var(--text-2)" id="hoy-hrs-dia">0h 0m</b></span>
+            <span>Semana: <b style="color:var(--text-2)" id="hoy-hrs-sem">0h 0m</b></span>
+          </div>
+        </div>
+
+        <!-- Card Itinerario de hoy -->
+        <div class="m-card">
+          <div class="m-card-head">
+            <div>
+              <div class="m-card-title">Itinerario de hoy</div>
+              <div class="m-card-sub" id="hoy-itin-sub">Nada programado para hoy</div>
+            </div>
+            <button type="button" class="m-btn m-btn-sm" onclick="App.switchTab('itinerario')">Ver día</button>
+          </div>
+          <div class="m-mini-list" id="hoy-itin-list"></div>
+        </div>
+
+        <!-- Card Tareas prioritarias -->
+        <div class="m-card">
+          <div class="m-card-head">
+            <div>
+              <div class="m-card-title">Tareas pendientes</div>
+              <div class="m-card-sub" id="hoy-tk-sub">0 pendientes</div>
+            </div>
+            <button type="button" class="m-btn m-btn-sm" onclick="App.switchTab('tareas')">Tablero</button>
+          </div>
+          <div class="m-bar-3" id="hoy-tk-bar">
+            <span id="hoy-bar-todo" style="background:#ef4444;flex:0"></span>
+            <span id="hoy-bar-doing" style="background:#f59e0b;flex:0"></span>
+            <span id="hoy-bar-done" style="background:#22c55e;flex:0"></span>
+          </div>
+          <div class="m-mini-list" id="hoy-tk-list"></div>
+        </div>
+      </section>
+
+      <!-- ═══ TAB 2: TAREAS ═══ -->
+      <section class="m-view" id="view-tareas">
+        <div class="m-row">
+          <input type="search" class="m-input" id="tk-search" placeholder="Buscar tareas…" oninput="App.renderTareas()">
+          <button type="button" class="m-btn m-btn-accent" onclick="App.openTaskSheet(null)">+ Nueva</button>
+        </div>
+
+        <div class="m-seg" id="tk-col-seg">
+          <button type="button" class="active" data-col="todo" onclick="App.setTaskCol('todo')">Por hacer (0)</button>
+          <button type="button" data-col="doing" onclick="App.setTaskCol('doing')">En curso (0)</button>
+          <button type="button" data-col="done" onclick="App.setTaskCol('done')">Listas (0)</button>
+        </div>
+
+        <div class="m-row-between">
+          <div class="m-chips" id="tk-filter-chips">
+            <button type="button" class="m-chip active" data-f="all" onclick="App.setTaskFilter('all')">Todas</button>
+            <button type="button" class="m-chip" data-f="high" onclick="App.setTaskFilter('high')">Urgentes</button>
+            <button type="button" class="m-chip" data-f="soon" onclick="App.setTaskFilter('soon')">Vencen pronto</button>
+          </div>
+          <button type="button" class="m-btn m-btn-sm m-btn-danger" id="tk-clear-done-btn" onclick="App.clearDoneTasks()" hidden>Limpiar</button>
+        </div>
+
+        <div class="tk-quick-bar">
+          <input type="text" class="m-input" id="tk-quick-inp" placeholder="Agregar rápido en esta columna…"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();App.quickAddTask();}">
+          <button type="button" class="m-btn" onclick="App.quickAddTask()">Sumar</button>
+        </div>
+
+        <div id="tk-list" style="display:flex;flex-direction:column;gap:10px"></div>
+      </section>
+
+      <!-- ═══ TAB 3: ITINERARIO ═══ -->
+      <section class="m-view" id="view-itinerario">
+        <div class="m-row-between">
+          <div class="m-row" style="gap:6px">
+            <button type="button" class="m-icon-btn" onclick="App.itinMoveWeek(-1)" aria-label="Semana anterior">‹</button>
+            <button type="button" class="m-btn m-btn-sm" onclick="App.itinGoToday()">Hoy</button>
+            <button type="button" class="m-icon-btn" onclick="App.itinMoveWeek(1)" aria-label="Semana siguiente">›</button>
+            <span style="font-size:12.5px;color:var(--text-2);margin-left:4px" id="itin-week-lbl">Esta semana</span>
+          </div>
+          <button type="button" class="m-btn m-btn-accent m-btn-sm" onclick="App.openItinSheet(null)">+ Actividad</button>
+        </div>
+
+        <div class="itin-days-strip" id="itin-days-strip"></div>
+
+        <div class="m-card" style="padding:12px 14px">
+          <div class="m-row-between">
+            <div>
+              <div style="font-size:16px;font-weight:700" id="itin-day-title">Lunes</div>
+              <div style="font-size:12px;color:var(--text-3)" id="itin-day-date">—</div>
+            </div>
+            <div style="text-align:right">
+              <div style="font-size:18px;font-weight:650;font-variant-numeric:tabular-nums" id="itin-day-prog">0/0</div>
+              <div style="font-size:11px;color:var(--text-3)" id="itin-day-pct">Sin actividades</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="itin-list" style="display:flex;flex-direction:column;gap:10px"></div>
+      </section>
+
+      <!-- ═══ TAB 4: NOTAS ═══ -->
+      <section class="m-view" id="view-notas">
+        <div class="m-row">
+          <input type="search" class="m-input" id="nt-search" placeholder="Buscar notas…" oninput="App.renderNotas()">
+          <button type="button" class="m-btn m-btn-accent" onclick="App.createNote()">+ Nueva</button>
+        </div>
+
+        <div class="m-chips" id="nt-filter-chips">
+          <button type="button" class="m-chip active" data-f="all" onclick="App.setNoteFilter('all')">Todas</button>
+          <button type="button" class="m-chip" data-f="pinned" onclick="App.setNoteFilter('pinned')">Fijadas</button>
+        </div>
+
+        <div id="nt-list" style="display:flex;flex-direction:column;gap:10px"></div>
+      </section>
+
+      <!-- ═══ TAB 5: MÁS (HUB) ═══ -->
+      <section class="m-view" id="view-mas">
+        <div class="hub-grid">
+          <button type="button" class="hub-item" onclick="App.openSub('accesos')">
+            <div class="hub-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            </div>
+            <div class="hub-txt">
+              <b>Accesos directos</b>
+              <span id="hub-cnt-accesos">0 enlaces guardados</span>
+            </div>
+            <span style="color:var(--text-3)">›</span>
+          </button>
+
+          <button type="button" class="hub-item" onclick="App.openSub('cursos')">
+            <div class="hub-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="3"/><polygon points="10 9.5 15 12 10 14.5 10 9.5"/></svg>
+            </div>
+            <div class="hub-txt">
+              <b>Cursos y apuntes</b>
+              <span id="hub-cnt-cursos">0 carpetas</span>
+            </div>
+            <span style="color:var(--text-3)">›</span>
+          </button>
+
+          <button type="button" class="hub-item" onclick="App.openSub('entrada')">
+            <div class="hub-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+            </div>
+            <div class="hub-txt">
+              <b>Entrada (Jornada)</b>
+              <span id="hub-cnt-entrada">Cronómetro e historial de horas</span>
+            </div>
+            <span style="color:var(--text-3)">›</span>
+          </button>
+
+          <button type="button" class="hub-item" onclick="App.openSub('cuenta')">
+            <div class="hub-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+            </div>
+            <div class="hub-txt">
+              <b>Cuenta y sincronización</b>
+              <span id="hub-cnt-cuenta">Supabase y perfil</span>
+            </div>
+            <span style="color:var(--text-3)">›</span>
+          </button>
+        </div>
+
+        <div class="m-card" style="font-size:12px;color:var(--text-3)">
+          <div><b style="color:var(--text-2)">Privacidad por diseño:</b> las contraseñas cifradas (<code>passwords.enc</code>), la apariencia de escritorio y Finanzas no se suben a la nube ni viajan al teléfono.</div>
+        </div>
+      </section>
+
+      <!-- ═══ SUBVISTA: ACCESOS DIRECTOS ═══ -->
+      <section class="m-view" id="view-sub-accesos">
+        <div class="m-row">
+          <input type="search" class="m-input" id="sc-search-m" placeholder="Buscar accesos…" oninput="App.renderAccesos()">
+          <button type="button" class="m-btn m-btn-sm" onclick="App.openSectionSheet(null)">+ Sección</button>
+          <button type="button" class="m-btn m-btn-accent m-btn-sm" onclick="App.openShortcutSheet(null, null)">+ Acceso</button>
+        </div>
+        <div class="m-chips" id="sc-chips-m">
+          <button type="button" class="m-chip active" data-f="all" onclick="App.setScFilter('all')">Todos</button>
+          <button type="button" class="m-chip" data-f="favs" onclick="App.setScFilter('favs')">Favoritos ★</button>
+        </div>
+        <div id="sc-list-m" style="display:flex;flex-direction:column;gap:14px"></div>
+      </section>
+
+      <!-- ═══ SUBVISTA: CURSOS (CARPETAS) ═══ -->
+      <section class="m-view" id="view-sub-cursos">
+        <div class="m-row">
+          <input type="search" class="m-input" id="cur-search-m" placeholder="Buscar cursos…" oninput="App.renderCursos()">
+          <button type="button" class="m-btn m-btn-accent" onclick="App.openCursoSheet(null)">+ Carpeta</button>
+        </div>
+        <div id="cur-list-m" style="display:flex;flex-direction:column;gap:10px"></div>
+      </section>
+
+      <!-- ═══ SUBVISTA: DETALLE DE CURSO ═══ -->
+      <section class="m-view" id="view-sub-curso-detalle">
+        <div class="m-card" id="cur-det-head"></div>
+        <div class="m-row-between">
+          <div class="m-chips" id="cur-vid-chips">
+            <button type="button" class="m-chip active" data-f="todos" onclick="App.setCursoVidFilter('todos')">Todos</button>
+            <button type="button" class="m-chip" data-f="pendientes" onclick="App.setCursoVidFilter('pendientes')">Pendientes</button>
+            <button type="button" class="m-chip" data-f="vistos" onclick="App.setCursoVidFilter('vistos')">Vistos</button>
+          </div>
+          <button type="button" class="m-btn m-btn-accent m-btn-sm" onclick="App.openVideoSheet()">+ Video</button>
+        </div>
+        <div id="cur-vid-list" style="display:flex;flex-direction:column;gap:10px"></div>
+      </section>
+
+      <!-- ═══ SUBVISTA: ENTRADA (CRONÓMETRO + HISTORIAL) ═══ -->
+      <section class="m-view" id="view-sub-entrada">
+        <div class="m-card" style="align-items:center;text-align:center;padding:20px 16px">
+          <div class="m-row" style="font-size:12.5px;color:var(--text-2)">
+            <span class="m-status-dot" id="en-dot-m"></span>
+            <span id="en-status-m">Detenido</span>
+          </div>
+          <div style="font-size:38px;font-weight:250;letter-spacing:-1px;font-variant-numeric:tabular-nums" id="en-timer-m">00:00:00</div>
+
+          <div id="en-live-wrap-m" style="width:100%;display:flex;flex-direction:column;gap:8px" hidden>
+            <div class="m-row">
+              <input type="text" class="m-input" id="en-live-inp-m" placeholder="Anotar tarea en curso…"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();App.timerAddLiveTask();}">
+              <button type="button" class="m-btn m-btn-sm" onclick="App.timerAddLiveTask()">+</button>
+            </div>
+            <div class="m-chips" id="en-live-chips-m" style="flex-wrap:wrap"></div>
+          </div>
+
+          <div class="m-row" style="margin-top:4px;gap:10px">
+            <button type="button" class="m-btn m-btn-primary" id="en-btn-toggle-m" onclick="App.timerToggle()">Iniciar</button>
+            <button type="button" class="m-btn m-btn-danger" id="en-btn-fin-m" onclick="App.timerOpenFinish()" hidden>Finalizar</button>
+          </div>
+        </div>
+
+        <div class="m-2col">
+          <div class="m-card" style="padding:12px 14px">
+            <span class="m-card-sub">Hoy</span>
+            <b style="font-size:18px" id="en-kpi-hoy-m">0h 0m</b>
+          </div>
+          <div class="m-card" style="padding:12px 14px">
+            <span class="m-card-sub">Esta semana</span>
+            <b style="font-size:18px" id="en-kpi-sem-m">0h 0m</b>
+          </div>
+        </div>
+
+        <div class="m-row-between">
+          <span class="m-card-title">Historial de sesiones</span>
+          <button type="button" class="m-btn m-btn-sm" onclick="App.openEntradaManualSheet(null)">+ Registro manual</button>
+        </div>
+        <div id="en-hist-list-m" style="display:flex;flex-direction:column;gap:10px"></div>
+      </section>
+
+      <!-- ═══ SUBVISTA: CUENTA Y SINCRONIZACIÓN ═══ -->
+      <section class="m-view" id="view-sub-cuenta">
+        <!-- Perfil -->
+        <div class="m-card">
+          <div class="m-card-title">Perfil</div>
+          <div class="m-card-sub">Nombre para el saludo (se sincroniza con tu PC y notebook)</div>
+          <div class="m-row">
+            <input type="text" class="m-input" id="cfg-nombre-inp" maxlength="32" placeholder="ej: Tu nombre"
+              onkeydown="if(event.key==='Enter'){event.preventDefault();App.saveProfileName();}">
+            <button type="button" class="m-btn" onclick="App.saveProfileName()">Guardar</button>
+          </div>
+        </div>
+
+        <!-- Conexión Supabase -->
+        <div class="m-card">
+          <div class="m-card-head">
+            <div>
+              <div class="m-card-title">Supabase Sync</div>
+              <div class="m-card-sub">Notas · Tareas · Itinerario · Accesos · Cursos · Entradas</div>
+            </div>
+          </div>
+
+          <!-- Formulario desconectado -->
+          <div id="cfg-login-box" style="display:flex;flex-direction:column;gap:10px">
+            <div class="m-field">
+              <label for="cfg-supa-url">Project URL</label>
+              <input type="url" class="m-input" id="cfg-supa-url" value="https://wtxqxpvhjhnwyksqgxfr.supabase.co" autocomplete="off">
+            </div>
+            <div class="m-field">
+              <label for="cfg-supa-key">Clave pública (anon)</label>
+              <input type="password" class="m-input" id="cfg-supa-key" placeholder="eyJhbGci... (API Keys → Legacy anon)" autocomplete="off">
+            </div>
+            <div class="m-field">
+              <label for="cfg-supa-email">Email</label>
+              <input type="email" class="m-input" id="cfg-supa-email" placeholder="tu@email.com" autocomplete="username">
+            </div>
+            <div class="m-field">
+              <label for="cfg-supa-pass">Contraseña</label>
+              <input type="password" class="m-input" id="cfg-supa-pass" placeholder="Contraseña de Supabase Auth" autocomplete="current-password"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();App.doSyncLogin();}">
+            </div>
+            <button type="button" class="m-btn m-btn-primary" id="cfg-btn-login" onclick="App.doSyncLogin()">Conectar y sincronizar</button>
+          </div>
+
+          <!-- Panel conectado -->
+          <div id="cfg-conn-box" style="display:flex;flex-direction:column;gap:10px" hidden>
+            <div class="m-card" style="background:rgba(255,255,255,0.03);padding:11px 13px;gap:5px">
+              <div class="m-row-between"><span class="m-card-sub">Cuenta</span><b id="cfg-conn-email">—</b></div>
+              <div class="m-row-between"><span class="m-card-sub">Última sync</span><span id="cfg-conn-last">Nunca</span></div>
+              <div class="m-row-between"><span class="m-card-sub">Resultado</span><span id="cfg-conn-stats">—</span></div>
+            </div>
+            <div class="m-row-between">
+              <button type="button" class="m-btn m-btn-danger m-btn-sm" onclick="App.doSyncLogout()">Cerrar sesión</button>
+              <button type="button" class="m-btn m-btn-primary" id="cfg-btn-sync-now" onclick="App.doSyncNow()">Sincronizar ahora</button>
+            </div>
+          </div>
+
+          <div class="m-feedback" id="cfg-sync-feedback"></div>
+        </div>
+
+        <!-- Respaldo local -->
+        <div class="m-card">
+          <div class="m-card-title">Respaldo local</div>
+          <div class="m-card-sub">Descargá una copia `.json` de los datos guardados en este dispositivo.</div>
+          <button type="button" class="m-btn m-btn-sm" style="align-self:flex-start" onclick="App.exportBackupJson()">Exportar respaldo (.json)</button>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- BOTTOM NAVIGATION BAR -->
+    <nav class="m-nav" aria-label="Navegación principal">
+      <div class="m-nav-inner">
+        <button type="button" class="m-nav-btn active" data-tab="hoy" onclick="App.switchTab('hoy')">
+          <span class="m-nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z"/></svg>
+          </span>
+          <span class="m-nav-lbl">Hoy</span>
+        </button>
+
+        <button type="button" class="m-nav-btn" data-tab="tareas" onclick="App.switchTab('tareas')">
+          <span class="m-nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          </span>
+          <span class="m-nav-lbl">Tareas</span>
+        </button>
+
+        <button type="button" class="m-nav-btn" data-tab="itinerario" onclick="App.switchTab('itinerario')">
+          <span class="m-nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          </span>
+          <span class="m-nav-lbl">Itinerario</span>
+        </button>
+
+        <button type="button" class="m-nav-btn" data-tab="notas" onclick="App.switchTab('notas')">
+          <span class="m-nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          </span>
+          <span class="m-nav-lbl">Notas</span>
+        </button>
+
+        <button type="button" class="m-nav-btn" data-tab="mas" onclick="App.switchTab('mas')">
+          <span class="m-nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          </span>
+          <span class="m-nav-lbl">Más</span>
+        </button>
+      </div>
+    </nav>
+
+  </div>
+
+  <!-- ═══ FULLSCREEN NOTE EDITOR ═══ -->
+  <div class="nt-screen" id="nt-screen" hidden>
+    <div class="nt-screen-hdr">
+      <div class="nt-screen-bar">
+        <button type="button" class="m-btn m-btn-sm" onclick="App.closeNoteEditor()">‹ Notas</button>
+        <div class="m-seg" style="width:154px">
+          <button type="button" class="active" id="nt-mode-edit" onclick="App.setNoteMode('edit')">Editar</button>
+          <button type="button" id="nt-mode-read" onclick="App.setNoteMode('read')">Lectura</button>
+        </div>
+        <div class="m-row" style="gap:6px">
+          <button type="button" class="m-icon-btn" id="nt-pin-btn" onclick="App.toggleActiveNotePin()" title="Fijar">📌</button>
+          <button type="button" class="m-icon-btn" style="color:var(--danger)" onclick="App.deleteActiveNote()" title="Eliminar">🗑</button>
+        </div>
+      </div>
+      <div class="nt-toolbar" id="nt-toolbar">
+        <button type="button" class="nt-tbtn" onclick="App.noteFmt('bold')"><b>B</b></button>
+        <button type="button" class="nt-tbtn" onclick="App.noteFmt('italic')"><i>I</i></button>
+        <button type="button" class="nt-tbtn" onclick="App.noteFmt('h2')">H2</button>
+        <button type="button" class="nt-tbtn" onclick="App.noteFmt('list')">• Lista</button>
+        <button type="button" class="nt-tbtn" onclick="App.noteFmt('check')">☑ Check</button>
+        <button type="button" class="nt-tbtn" onclick="App.noteFmt('code')">&lt;/&gt;</button>
+        <span style="margin-left:auto;font-size:11px;color:var(--text-3)" id="nt-save-lbl">Guardado</span>
+      </div>
+    </div>
+
+    <div class="nt-editor-body">
+      <input type="text" class="nt-title-inp" id="nt-ed-title" placeholder="Título de la nota…" oninput="App.onNoteInput()">
+      <div class="m-row-between" style="flex-wrap:wrap;gap:8px">
+        <div class="swatches-row" id="nt-ed-colors"></div>
+        <input type="text" class="nt-tag-inp" id="nt-ed-tag" maxlength="24" placeholder="+ Etiqueta" oninput="App.onNoteInput()">
+      </div>
+      <textarea class="nt-body-ta" id="nt-ed-body" placeholder="Escribí en Markdown (**negrita**, ## títulos, - [ ] checklists)…" oninput="App.onNoteInput()"></textarea>
+      <div class="md-view" id="nt-ed-preview" hidden></div>
+    </div>
+  </div>
+
+  <!-- ═══ SHEET: TAREA ═══ -->
+  <div class="m-sheet-backdrop" id="sheet-task" hidden onclick="if(event.target===this)App.closeSheet('sheet-task')">
+    <div class="m-sheet">
+      <div class="m-sheet-handle"></div>
+      <div class="m-sheet-hdr">
+        <span class="m-sheet-title" id="sh-tk-header">Nueva tarea</span>
+        <button type="button" class="m-icon-btn" onclick="App.closeSheet('sheet-task')">✕</button>
+      </div>
+      <div class="m-field">
+        <label for="sh-tk-title">Nombre</label>
+        <input type="text" class="m-input" id="sh-tk-title" placeholder="ej: Preparar entrega">
+      </div>
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-tk-prio">Prioridad</label>
+          <select class="m-select" id="sh-tk-prio">
+            <option value="high">Alta</option>
+            <option value="med" selected>Media</option>
+            <option value="low">Baja</option>
+          </select>
+        </div>
+        <div class="m-field">
+          <label for="sh-tk-col">Columna</label>
+          <select class="m-select" id="sh-tk-col">
+            <option value="todo">Por hacer</option>
+            <option value="doing">En progreso</option>
+            <option value="done">Completadas</option>
+          </select>
+        </div>
+      </div>
+      <div class="m-field">
+        <label for="sh-tk-due">Fecha límite (opcional)</label>
+        <input type="date" class="m-input" id="sh-tk-due">
+      </div>
+      <div class="m-field">
+        <label for="sh-tk-steps">Subtareas (una por línea)</label>
+        <textarea class="m-textarea" id="sh-tk-steps" rows="3" placeholder="Paso 1&#10;Paso 2"></textarea>
+      </div>
+      <div class="m-field">
+        <label for="sh-tk-notes">Notas</label>
+        <textarea class="m-textarea" id="sh-tk-notes" rows="2" placeholder="Detalles o links…"></textarea>
+      </div>
+      <div class="m-row-between" style="margin-top:4px">
+        <button type="button" class="m-btn m-btn-danger" id="sh-tk-del" onclick="App.deleteTaskFromSheet()" hidden>Eliminar</button>
+        <div class="m-row" style="margin-left:auto">
+          <button type="button" class="m-btn" onclick="App.closeSheet('sheet-task')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary" onclick="App.saveTaskSheet()">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ SHEET: ITINERARIO ═══ -->
+  <div class="m-sheet-backdrop" id="sheet-itin" hidden onclick="if(event.target===this)App.closeSheet('sheet-itin')">
+    <div class="m-sheet">
+      <div class="m-sheet-handle"></div>
+      <div class="m-sheet-hdr">
+        <span class="m-sheet-title" id="sh-it-header">Nueva actividad</span>
+        <button type="button" class="m-icon-btn" onclick="App.closeSheet('sheet-itin')">✕</button>
+      </div>
+      <div class="m-field">
+        <label for="sh-it-texto">Actividad</label>
+        <input type="text" class="m-input" id="sh-it-texto" placeholder="ej: Entrenamiento o Clase">
+      </div>
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-it-hora">Desde (opcional)</label>
+          <input type="time" class="m-input" id="sh-it-hora">
+        </div>
+        <div class="m-field">
+          <label for="sh-it-fin">Hasta (opcional)</label>
+          <input type="time" class="m-input" id="sh-it-fin">
+        </div>
+      </div>
+      <div class="m-field">
+        <label>Color</label>
+        <div class="swatches-row" id="sh-it-colors"></div>
+      </div>
+      <div class="m-field" id="sh-it-rep-field">
+        <label for="sh-it-repite">Repetición</label>
+        <select class="m-select" id="sh-it-repite" onchange="App.onItinRepChange()">
+          <option value="dias" selected>Todas las semanas</option>
+          <option value="no">Solo una fecha</option>
+          <option value="2sem">Cada 2 semanas</option>
+          <option value="mes">Cada mes</option>
+        </select>
+      </div>
+      <div class="m-field" id="sh-it-days-field">
+        <label>Días de la semana</label>
+        <div class="day-checks-row" id="sh-it-days"></div>
+      </div>
+      <div class="m-field" id="sh-it-date-field" hidden>
+        <label for="sh-it-fecha">Fecha</label>
+        <input type="date" class="m-input" id="sh-it-fecha">
+      </div>
+      <div class="m-field">
+        <label for="sh-it-pasos">Pasos / checklist (uno por línea)</label>
+        <textarea class="m-textarea" id="sh-it-pasos" rows="3" placeholder="Repasar apuntes&#10;Llevar cuaderno"></textarea>
+      </div>
+      <div class="m-field">
+        <label for="sh-it-notas">Notas</label>
+        <textarea class="m-textarea" id="sh-it-notas" rows="2" placeholder="Lugar, aula, link…"></textarea>
+      </div>
+      <div class="m-feedback err" id="sh-it-err" hidden></div>
+
+      <!-- Opciones de borrado para actividades repetidas -->
+      <div class="m-card" id="sh-it-del-choice" style="background:rgba(248,113,113,0.08);border-color:rgba(248,113,113,0.3)" hidden>
+        <div style="font-size:13px;font-weight:600;color:#fca5a5">¿Cómo querés eliminar esta actividad repetida?</div>
+        <div class="m-row" style="flex-wrap:wrap">
+          <button type="button" class="m-btn m-btn-sm" onclick="App.confirmDeleteItin('dia')">Solo este día</button>
+          <button type="button" class="m-btn m-btn-sm m-btn-danger" onclick="App.confirmDeleteItin('siguientes')">Este día y siguientes</button>
+        </div>
+      </div>
+
+      <div class="m-row-between">
+        <button type="button" class="m-btn m-btn-danger" id="sh-it-del-btn" onclick="App.requestDeleteItin()" hidden>Eliminar</button>
+        <div class="m-row" style="margin-left:auto">
+          <button type="button" class="m-btn" onclick="App.closeSheet('sheet-itin')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary" onclick="App.saveItinSheet()">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ SHEET: ACCESO DIRECTO ═══ -->
+  <div class="m-sheet-backdrop" id="sheet-shortcut" hidden onclick="if(event.target===this)App.closeSheet('sheet-shortcut')">
+    <div class="m-sheet">
+      <div class="m-sheet-handle"></div>
+      <div class="m-sheet-hdr">
+        <span class="m-sheet-title" id="sh-sc-header">Acceso directo</span>
+        <button type="button" class="m-icon-btn" onclick="App.closeSheet('sheet-shortcut')">✕</button>
+      </div>
+      <div class="m-field">
+        <label for="sh-sc-name">Nombre</label>
+        <input type="text" class="m-input" id="sh-sc-name" placeholder="ej: GitHub">
+      </div>
+      <div class="m-field">
+        <label for="sh-sc-url">URL</label>
+        <input type="url" class="m-input" id="sh-sc-url" placeholder="https://github.com">
+      </div>
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-sc-sec">Sección</label>
+          <select class="m-select" id="sh-sc-sec"></select>
+        </div>
+        <div class="m-field">
+          <label for="sh-sc-emoji">Emoji opcional</label>
+          <input type="text" class="m-input" id="sh-sc-emoji" maxlength="4" placeholder="Auto favicon">
+        </div>
+      </div>
+      <label class="m-row" style="gap:10px;padding:4px 0">
+        <input type="checkbox" class="m-cb sm" id="sh-sc-fav">
+        <span>Destacar en Favoritos</span>
+      </label>
+      <div class="m-row-between">
+        <button type="button" class="m-btn m-btn-danger" id="sh-sc-del" onclick="App.deleteShortcutSheet()" hidden>Eliminar</button>
+        <div class="m-row" style="margin-left:auto">
+          <button type="button" class="m-btn" onclick="App.closeSheet('sheet-shortcut')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary" onclick="App.saveShortcutSheet()">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ SHEET: SECCIÓN DE ACCESOS ═══ -->
+  <div class="m-sheet-backdrop" id="sheet-section" hidden onclick="if(event.target===this)App.closeSheet('sheet-section')">
+    <div class="m-sheet">
+      <div class="m-sheet-handle"></div>
+      <div class="m-sheet-hdr">
+        <span class="m-sheet-title" id="sh-sec-header">Sección</span>
+        <button type="button" class="m-icon-btn" onclick="App.closeSheet('sheet-section')">✕</button>
+      </div>
+      <div class="m-field">
+        <label for="sh-sec-name">Nombre de la sección</label>
+        <input type="text" class="m-input" id="sh-sec-name" placeholder="ej: Facultad o Trabajo">
+      </div>
+      <div class="m-field">
+        <label>Color</label>
+        <div class="swatches-row" id="sh-sec-colors"></div>
+      </div>
+      <div class="m-row-between">
+        <button type="button" class="m-btn m-btn-danger" id="sh-sec-del" onclick="App.deleteSectionSheet()" hidden>Eliminar</button>
+        <div class="m-row" style="margin-left:auto">
+          <button type="button" class="m-btn" onclick="App.closeSheet('sheet-section')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary" onclick="App.saveSectionSheet()">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ SHEET: CARPETA DE CURSO ═══ -->
+  <div class="m-sheet-backdrop" id="sheet-curso" hidden onclick="if(event.target===this)App.closeSheet('sheet-curso')">
+    <div class="m-sheet">
+      <div class="m-sheet-handle"></div>
+      <div class="m-sheet-hdr">
+        <span class="m-sheet-title" id="sh-cur-header">Carpeta de curso</span>
+        <button type="button" class="m-icon-btn" onclick="App.closeSheet('sheet-curso')">✕</button>
+      </div>
+      <div class="m-field">
+        <label for="sh-cur-name">Nombre del curso</label>
+        <input type="text" class="m-input" id="sh-cur-name" placeholder="ej: Python o Álgebra">
+      </div>
+      <div class="m-field">
+        <label for="sh-cur-tag">Etiqueta (opcional)</label>
+        <input type="text" class="m-input" id="sh-cur-tag" maxlength="28" placeholder="ej: Facultad, Backend">
+      </div>
+      <div class="m-field">
+        <label>Color</label>
+        <div class="swatches-row" id="sh-cur-colors"></div>
+      </div>
+      <div class="m-field">
+        <label for="sh-cur-notas">Apuntes generales del curso</label>
+        <textarea class="m-textarea" id="sh-cur-notas" rows="4" placeholder="Notas o resumen del curso…"></textarea>
+      </div>
+      <div class="m-row-between">
+        <button type="button" class="m-btn m-btn-danger" id="sh-cur-del" onclick="App.deleteCursoSheet()" hidden>Eliminar</button>
+        <div class="m-row" style="margin-left:auto">
+          <button type="button" class="m-btn" onclick="App.closeSheet('sheet-curso')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary" onclick="App.saveCursoSheet()">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ SHEET: VIDEO DE CURSO / APUNTES DE CLASE ═══ -->
+  <div class="m-sheet-backdrop" id="sheet-video" hidden onclick="if(event.target===this)App.closeSheet('sheet-video')">
+    <div class="m-sheet">
+      <div class="m-sheet-handle"></div>
+      <div class="m-sheet-hdr">
+        <span class="m-sheet-title" id="sh-vid-header">Agregar video</span>
+        <button type="button" class="m-icon-btn" onclick="App.closeSheet('sheet-video')">✕</button>
+      </div>
+      <div class="m-field" id="sh-vid-url-field">
+        <label for="sh-vid-url">Link o ID de YouTube</label>
+        <input type="url" class="m-input" id="sh-vid-url" placeholder="https://youtu.be/... o watch?v=...">
+      </div>
+      <div class="m-field">
+        <label for="sh-vid-title">Título de la clase</label>
+        <input type="text" class="m-input" id="sh-vid-title" placeholder="ej: Clase 1 — Introducción">
+      </div>
+      <div class="m-field">
+        <label for="sh-vid-notas">Apuntes de esta clase</label>
+        <textarea class="m-textarea" id="sh-vid-notas" rows="5" placeholder="Tus notas sobre este video…"></textarea>
+      </div>
+      <div class="m-feedback err" id="sh-vid-err" hidden></div>
+      <div class="m-row-between">
+        <button type="button" class="m-btn m-btn-danger" id="sh-vid-del" onclick="App.deleteVideoSheet()" hidden>Eliminar</button>
+        <div class="m-row" style="margin-left:auto">
+          <button type="button" class="m-btn" onclick="App.closeSheet('sheet-video')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary" onclick="App.saveVideoSheet()">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ SHEET: FINALIZAR ENTRADA ═══ -->
+  <div class="m-sheet-backdrop" id="sheet-entrada-fin" hidden onclick="if(event.target===this)App.timerCancelFinish()">
+    <div class="m-sheet">
+      <div class="m-sheet-handle"></div>
+      <div class="m-sheet-hdr">
+        <span class="m-sheet-title">Finalizar jornada</span>
+        <button type="button" class="m-icon-btn" onclick="App.timerCancelFinish()">✕</button>
+      </div>
+      <div style="text-align:center;padding:4px 0">
+        <div class="m-card-sub">Duración registrada</div>
+        <div class="m-big-num" id="sh-en-fin-dur">00:00:00</div>
+      </div>
+      <div class="m-field">
+        <label for="sh-en-fin-tareas">¿Qué tareas hiciste? (una por línea)</label>
+        <textarea class="m-textarea" id="sh-en-fin-tareas" rows="4" placeholder="Avancé con el proyecto&#10;Revisé pendientes"></textarea>
+      </div>
+      <div class="m-row" style="justify-content:flex-end">
+        <button type="button" class="m-btn" onclick="App.timerCancelFinish()">Seguir contando</button>
+        <button type="button" class="m-btn m-btn-primary" onclick="App.timerConfirmFinish()">Guardar sesión</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ SHEET: ENTRADA MANUAL ═══ -->
+  <div class="m-sheet-backdrop" id="sheet-entrada-manual" hidden onclick="if(event.target===this)App.closeSheet('sheet-entrada-manual')">
+    <div class="m-sheet">
+      <div class="m-sheet-handle"></div>
+      <div class="m-sheet-hdr">
+        <span class="m-sheet-title" id="sh-enm-header">Registro manual</span>
+        <button type="button" class="m-icon-btn" onclick="App.closeSheet('sheet-entrada-manual')">✕</button>
+      </div>
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-enm-fecha">Fecha</label>
+          <input type="date" class="m-input" id="sh-enm-fecha">
+        </div>
+        <div class="m-field">
+          <label for="sh-enm-hora">Hora inicio</label>
+          <input type="time" class="m-input" id="sh-enm-hora" value="09:00">
+        </div>
+      </div>
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-enm-hrs">Horas</label>
+          <input type="number" class="m-input" id="sh-enm-hrs" min="0" max="24" value="1">
+        </div>
+        <div class="m-field">
+          <label for="sh-enm-mins">Minutos</label>
+          <input type="number" class="m-input" id="sh-enm-mins" min="0" max="59" value="0">
+        </div>
+      </div>
+      <div class="m-field">
+        <label for="sh-enm-tareas">Tareas realizadas (una por línea)</label>
+        <textarea class="m-textarea" id="sh-enm-tareas" rows="3"></textarea>
+      </div>
+      <div class="m-feedback err" id="sh-enm-err" hidden></div>
+      <div class="m-row-between">
+        <button type="button" class="m-btn m-btn-danger" id="sh-enm-del" onclick="App.deleteEntradaManual()" hidden>Eliminar</button>
+        <div class="m-row" style="margin-left:auto">
+          <button type="button" class="m-btn" onclick="App.closeSheet('sheet-entrada-manual')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary" onclick="App.saveEntradaManual()">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div class="m-toast" id="m-toast" hidden></div>
+
+  <script src="sync-client.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
