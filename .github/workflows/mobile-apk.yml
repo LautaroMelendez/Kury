@@ -4,12 +4,6 @@ on:
   push:
     tags:
       - 'mobile-v*'
-    branches:
-      - 'fase2-mobile'
-      - 'main'
-    paths:
-      - 'mobile/**'
-      - '.github/workflows/mobile-apk.yml'
   workflow_dispatch:
     inputs:
       version:
@@ -64,7 +58,7 @@ jobs:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_B64" ] || [ -z "$KS_PASS" ]; then
-            echo "::error::Faltan los GitHub Secrets ANDROID_KEYSTORE_BASE64 o ANDROID_KEYSTORE_PASSWORD. Ejecuta 'py -3.11 mobile/generar_keystore.py' en tu PC y cargalos en Settings -> Secrets and variables -> Actions."
+            echo "::error::Faltan los GitHub Secrets ANDROID_KEYSTORE_BASE64 o ANDROID_KEYSTORE_PASSWORD."
             exit 1
           fi
           printf '%s' "$KEYSTORE_B64" | tr -d ' \n\r\t' | base64 -d > "$RUNNER_TEMP/kury-release-key.p12"
@@ -74,32 +68,63 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Configurar Java 21 (Temurin)
-        uses: actions/setup-java@v4
+      - name: Configurar Java 17 y 21 (Temurin)
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: |
+            21
+            17
 
-      - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configurar Android SDK preinstalado y licencias
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            echo "::error::No se encontro el Android SDK en $SDK_DIR"
+            exit 1
+          fi
+          sudo chown -R "$USER:$USER" "$SDK_DIR" || true
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+
+          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)
+          fi
+          echo "Usando sdkmanager: $SDKMANAGER"
+
+          export JAVA_HOME="${JAVA_HOME_21_X64:-$JAVA_HOME}"
+          (yes || true) | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Validar Keystore PKCS12 con keytool
         env:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          keytool -list -keystore "$RUNNER_TEMP/kury-release-key.p12" -storetype PKCS12 -storepass "$KS_PASS" -alias kury
+          CLEAN_PASS=$(printf '%s' "$KS_PASS" | tr -d ' \n\r\t')
+          "${JAVA_HOME_21_X64:-$JAVA_HOME}/bin/keytool" -list \
+            -keystore "$RUNNER_TEMP/kury-release-key.p12" \
+            -storetype PKCS12 \
+            -storepass "$CLEAN_PASS" \
+            -alias kury
 
       - name: Generar proyecto Android con Capacitor e iconos
         run: |
-          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --user --break-system-packages Pillow || sudo apt-get install -y python3-pil
+          if ! python3 -c "import PIL" 2>/dev/null; then
+            python3 -m pip install --user --break-system-packages Pillow || (sudo apt-get update && sudo apt-get install -y python3-pil)
+          fi
           cd mobile
           npm install --no-audit --no-fund
           npx cap add android
           npx cap sync android
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > android/local.properties
           MOBILE_VERSION="$VER" python3 preparar_android.py
 
-      - name: Compilar APK Release con Gradle
+      - name: Compilar APK Release con Gradle (JDK 17)
         run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
           cd mobile/android
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
@@ -108,21 +133,31 @@ jobs:
         env:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          BUILD_TOOLS_DIR=$(ls -d "$SDK_DIR/build-tools/"* | sort -V | tail -n 1)
+          export JAVA_HOME="${JAVA_HOME_21_X64:-$JAVA_HOME}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          CLEAN_PASS=$(printf '%s' "$KS_PASS" | tr -d ' \n\r\t')
+          export CLEAN_PASS
+
+          if [ -d "$ANDROID_HOME/build-tools/34.0.0" ]; then
+            BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/34.0.0"
+          else
+            BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          fi
           echo "Usando build-tools: $BUILD_TOOLS_DIR"
+
           UNSIGNED_APK=$(find mobile/android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
           if [ -z "$UNSIGNED_APK" ]; then
             echo "::error::No se encontro el APK generado por Gradle"
             exit 1
           fi
+
           "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$UNSIGNED_APK" "$RUNNER_TEMP/app-aligned.apk"
           "$BUILD_TOOLS_DIR/apksigner" sign \
             --ks "$RUNNER_TEMP/kury-release-key.p12" \
             --ks-type PKCS12 \
             --ks-key-alias kury \
-            --ks-pass env:KS_PASS \
-            --key-pass env:KS_PASS \
+            --ks-pass env:CLEAN_PASS \
+            --key-pass env:CLEAN_PASS \
             --out "$GITHUB_WORKSPACE/$APK_NAME" \
             "$RUNNER_TEMP/app-aligned.apk"
           "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$GITHUB_WORKSPACE/$APK_NAME"
