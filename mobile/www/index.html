@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#0c0c14">
-  <title>Kury Mobile</title>
+  <meta name="theme-color" content="#070709">
+  <title>Kury</title>
   <link rel="stylesheet" href="mobile.css">
 </head>
 <body>
@@ -14,12 +14,19 @@
     <header class="m-header">
       <div class="m-header-inner">
         <div class="m-brand">
-          <button type="button" class="m-back-btn" id="hdr-back-btn" hidden aria-label="Volver">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M15 6l-6 6 6 6"/></svg>
+          <button type="button" class="m-icon-btn round" id="hdr-back-btn" hidden aria-label="Volver">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
           </button>
           <div class="m-logo-box" id="hdr-logo-box" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="12 2 22 20 15.5 16 12 20 8.5 16 2 20 12 2"/>
+            <svg viewBox="0 0 256 256" fill="none">
+              <defs>
+                <linearGradient id="kuryBrandGrad" x1="128" y1="48" x2="128" y2="206" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#9201fc"/>
+                  <stop offset="54%" stop-color="#c61c96"/>
+                  <stop offset="100%" stop-color="#ee3342"/>
+                </linearGradient>
+              </defs>
+              <polygon points="127.5,52 213.5,200.5 159,152 41,201" fill="url(#kuryBrandGrad)"/>
             </svg>
           </div>
           <span class="m-header-title" id="hdr-title">Kury</span>
@@ -35,217 +42,454 @@
     <!-- MAIN CONTENT -->
     <main class="m-main" id="m-main">
 
-      <!-- ═══ TAB 1: HOY ═══ -->
-      <section class="m-view active" id="view-hoy">
-        <div class="hoy-hero">
-          <div class="hoy-greet" id="hoy-greet">Hola</div>
-          <div class="hoy-date" id="hoy-date">—</div>
-          <div class="hoy-summary" id="hoy-summary"></div>
+      <!-- ═══ TAB CENTRO (ACTIVA POR DEFECTO): DASHBOARD + BOT ═══ -->
+      <section class="m-view active" id="view-dashboard">
+        <div class="dash-hero">
+          <div class="dash-hero-left">
+            <div class="hoy-greet" id="hoy-greet">Buenas noches</div>
+            <div class="hoy-meta" id="hoy-date">—</div>
+          </div>
+          <div class="dash-clock" id="dash-clock">--:--</div>
         </div>
 
-        <!-- Card Jornada rápida -->
-        <div class="m-card" id="hoy-jornada-card">
-          <div class="m-card-head">
-            <span class="m-card-title">Jornada</span>
-            <button type="button" class="m-btn m-btn-sm" onclick="App.openSub('entrada')">Historial →</button>
+        <!-- ASISTENTE / BOT KURY (RECIBOS, VOZ, CONSULTAS) -->
+        <div class="m-card bot-panel" id="dash-bot-panel">
+          <div class="bot-orb-stage" id="bot-orb-stage" onclick="App.focusBotInput()">
+            <div class="bot-orb" id="bot-orb">
+              <svg viewBox="0 0 256 256" fill="none" aria-hidden="true">
+                <polygon points="127.5,52 213.5,200.5 159,152 41,201" stroke="currentColor" stroke-width="5.5" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div class="bot-orb-lbl" id="bot-orb-lbl">Preguntame lo que quieras</div>
           </div>
-          <div class="m-row-between">
-            <div>
-              <div class="m-big-num" id="hoy-timer-val">00:00:00</div>
-              <div class="m-row" style="margin-top:4px;font-size:12.5px;color:var(--text-2)">
-                <span class="m-status-dot" id="hoy-timer-dot"></span>
-                <span id="hoy-timer-sub">Sin jornada activa</span>
+
+          <div class="bot-thread-hdr" id="bot-thread-hdr" hidden>
+            <div class="m-row" style="gap:7px">
+              <span class="bot-mini-orb" aria-hidden="true">
+                <svg viewBox="0 0 256 256" fill="none" width="14" height="14">
+                  <polygon points="127.5,52 213.5,200.5 159,152 41,201" stroke="currentColor" stroke-width="14" stroke-linejoin="round"/>
+                </svg>
+              </span>
+              <span class="m-card-title">Asistente</span>
+              <span class="m-card-sub" id="bot-status-lbl"></span>
+            </div>
+            <button type="button" class="m-icon-btn sm" onclick="App.clearBotChat()" title="Limpiar conversación" aria-label="Limpiar conversación">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+            </button>
+          </div>
+
+          <div class="bot-thread" id="bot-thread" hidden></div>
+
+          <div class="bot-input-pill">
+            <input type="text" class="bot-inp" id="bot-input" placeholder="Escribile al asistente o subí un recibo..."
+              onkeydown="if(event.key==='Enter'){event.preventDefault();App.botSendText();}">
+            <input type="file" id="bot-file-input" accept="image/*,application/pdf" hidden onchange="App.botHandleFile(this)">
+            <button type="button" class="bot-tool-btn" id="bot-attach-btn" onclick="App.botPickFile()" title="Subir comprobante (foto o PDF)" aria-label="Subir comprobante">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+            </button>
+            <button type="button" class="bot-tool-btn" id="bot-mic-btn" onclick="App.botToggleMic()" title="Grabar audio" aria-label="Grabar audio">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+            </button>
+            <button type="button" class="bot-send-btn" id="bot-send-btn" onclick="App.botSendText()" title="Enviar" aria-label="Enviar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+            </button>
+          </div>
+
+          <div class="bot-chips">
+            <button type="button" class="m-chip" onclick="App.botQuickPrompt('¿Qué tengo hoy?')">¿Qué tengo hoy?</button>
+            <button type="button" class="m-chip" onclick="App.botQuickPrompt('Resumen de gastos')">Resumen de gastos</button>
+            <button type="button" class="m-chip" onclick="App.botPickFile()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+              <span>Recibo</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- BENTO 2x1: JORNADA + FINANZAS -->
+        <div class="dash-grid-2">
+          <div class="m-card dash-card" id="hoy-jornada-card">
+            <button type="button" class="m-card-head link" onclick="App.openSub('entrada')">
+              <span class="m-card-title">Jornada</span>
+              <svg class="m-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+            </button>
+            <div class="m-big-num" id="hoy-timer-val">00:00:00</div>
+            <div class="m-row" style="font-size:12px;color:var(--text-3);gap:6px">
+              <span class="m-status-dot" id="hoy-timer-dot"></span>
+              <span id="hoy-timer-sub">Sin jornada activa</span>
+            </div>
+            <div class="dash-stat-line">
+              <span>Hoy <b id="hoy-hrs-dia">0h 0m</b></span>
+              <span>Semana <b id="hoy-hrs-sem">0h 0m</b></span>
+            </div>
+            <div class="m-row" style="margin-top:auto;padding-top:4px;gap:6px">
+              <button type="button" class="m-btn m-btn-primary m-btn-sm" style="flex:1" id="hoy-timer-toggle" onclick="App.timerToggle()">Iniciar jornada</button>
+              <button type="button" class="m-icon-btn sm danger" id="hoy-timer-fin" onclick="App.timerOpenFinish()" hidden title="Finalizar jornada" aria-label="Finalizar">
+                <svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="m-card dash-card" id="hoy-finanzas-card">
+            <button type="button" class="m-card-head link" onclick="App.switchTab('finanzas')">
+              <span class="m-card-title">Finanzas</span>
+              <svg class="m-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+            </button>
+            <div id="dash-fin-connected">
+              <div class="dash-fin-bal" id="dash-fin-bal">$ 0,00</div>
+              <div class="m-card-sub" id="dash-fin-sub">Balance del mes</div>
+              <div class="dash-fin-flow">
+                <span class="fin-up" id="dash-fin-in"></span>
+                <span class="fin-down" id="dash-fin-out"></span>
               </div>
             </div>
-            <div class="m-row">
-              <button type="button" class="m-btn m-btn-primary" id="hoy-timer-toggle" onclick="App.timerToggle()">Iniciar</button>
-              <button type="button" class="m-btn m-btn-danger" id="hoy-timer-fin" onclick="App.timerOpenFinish()" hidden>Fin</button>
+            <div id="dash-fin-unconfigured" hidden style="display:flex;flex-direction:column;gap:8px;margin-top:4px">
+              <div class="m-card-sub">Conectá tu Apps Script para ver el balance y usar el bot.</div>
+              <button type="button" class="m-btn m-btn-sm" onclick="App.openFinConfigSheet()">Configurar</button>
             </div>
-          </div>
-          <div class="m-row" style="font-size:12px;color:var(--text-3);gap:14px">
-            <span>Hoy: <b style="color:var(--text-2)" id="hoy-hrs-dia">0h 0m</b></span>
-            <span>Semana: <b style="color:var(--text-2)" id="hoy-hrs-sem">0h 0m</b></span>
           </div>
         </div>
 
         <!-- Card Itinerario de hoy -->
-        <div class="m-card">
-          <div class="m-card-head">
-            <div>
-              <div class="m-card-title">Itinerario de hoy</div>
-              <div class="m-card-sub" id="hoy-itin-sub">Nada programado para hoy</div>
+        <div class="m-card dash-card">
+          <button type="button" class="m-card-head link" onclick="App.switchTab('itinerario')">
+            <div class="m-row" style="gap:8px">
+              <span class="m-card-title">Itinerario</span>
+              <span class="m-card-sub" id="hoy-itin-sub">Hoy</span>
             </div>
-            <button type="button" class="m-btn m-btn-sm" onclick="App.switchTab('itinerario')">Ver día</button>
-          </div>
+            <svg class="m-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
           <div class="m-mini-list" id="hoy-itin-list"></div>
         </div>
 
-        <!-- Card Tareas prioritarias -->
-        <div class="m-card">
-          <div class="m-card-head">
-            <div>
-              <div class="m-card-title">Tareas pendientes</div>
-              <div class="m-card-sub" id="hoy-tk-sub">0 pendientes</div>
+        <!-- Card Tareas -->
+        <div class="m-card dash-card">
+          <button type="button" class="m-card-head link" onclick="App.openSub('tareas')">
+            <div class="m-row" style="gap:8px">
+              <span class="m-card-title">Tareas</span>
+              <span class="m-card-sub" id="hoy-tk-sub">0 pendientes</span>
             </div>
-            <button type="button" class="m-btn m-btn-sm" onclick="App.switchTab('tareas')">Tablero</button>
+            <svg class="m-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+          <div class="dash-tk-summary">
+            <span class="dash-tk-big" id="hoy-tk-big">0</span>
+            <span class="m-card-sub" id="hoy-tk-big-lbl">pendientes</span>
           </div>
           <div class="m-bar-3" id="hoy-tk-bar">
             <span id="hoy-bar-todo" style="background:#ef4444;flex:0"></span>
             <span id="hoy-bar-doing" style="background:#f59e0b;flex:0"></span>
             <span id="hoy-bar-done" style="background:#22c55e;flex:0"></span>
           </div>
+          <div class="dash-tk-legend" id="hoy-tk-legend"></div>
           <div class="m-mini-list" id="hoy-tk-list"></div>
         </div>
       </section>
 
-      <!-- ═══ TAB 2: TAREAS ═══ -->
-      <section class="m-view" id="view-tareas">
-        <div class="m-row">
-          <input type="search" class="m-input" id="tk-search" placeholder="Buscar tareas…" oninput="App.renderTareas()">
-          <button type="button" class="m-btn m-btn-accent" onclick="App.openTaskSheet(null)">+ Nueva</button>
-        </div>
-
-        <div class="m-seg" id="tk-col-seg">
-          <button type="button" class="active" data-col="todo" onclick="App.setTaskCol('todo')">Por hacer (0)</button>
-          <button type="button" data-col="doing" onclick="App.setTaskCol('doing')">En curso (0)</button>
-          <button type="button" data-col="done" onclick="App.setTaskCol('done')">Listas (0)</button>
-        </div>
-
-        <div class="m-row-between">
-          <div class="m-chips" id="tk-filter-chips">
-            <button type="button" class="m-chip active" data-f="all" onclick="App.setTaskFilter('all')">Todas</button>
-            <button type="button" class="m-chip" data-f="high" onclick="App.setTaskFilter('high')">Urgentes</button>
-            <button type="button" class="m-chip" data-f="soon" onclick="App.setTaskFilter('soon')">Vencen pronto</button>
-          </div>
-          <button type="button" class="m-btn m-btn-sm m-btn-danger" id="tk-clear-done-btn" onclick="App.clearDoneTasks()" hidden>Limpiar</button>
-        </div>
-
-        <div class="tk-quick-bar">
-          <input type="text" class="m-input" id="tk-quick-inp" placeholder="Agregar rápido en esta columna…"
-            onkeydown="if(event.key==='Enter'){event.preventDefault();App.quickAddTask();}">
-          <button type="button" class="m-btn" onclick="App.quickAddTask()">Sumar</button>
-        </div>
-
-        <div id="tk-list" style="display:flex;flex-direction:column;gap:10px"></div>
-      </section>
-
-      <!-- ═══ TAB 3: ITINERARIO ═══ -->
+      <!-- ═══ TAB 1: ITINERARIO — TIMELINE ESTILO DESKTOP ═══ -->
       <section class="m-view" id="view-itinerario">
         <div class="m-row-between">
           <div class="m-row" style="gap:6px">
-            <button type="button" class="m-icon-btn" onclick="App.itinMoveWeek(-1)" aria-label="Semana anterior">‹</button>
+            <button type="button" class="m-icon-btn sm" onclick="App.itinMoveWeek(-1)" aria-label="Semana anterior">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
             <button type="button" class="m-btn m-btn-sm" onclick="App.itinGoToday()">Hoy</button>
-            <button type="button" class="m-icon-btn" onclick="App.itinMoveWeek(1)" aria-label="Semana siguiente">›</button>
-            <span style="font-size:12.5px;color:var(--text-2);margin-left:4px" id="itin-week-lbl">Esta semana</span>
+            <button type="button" class="m-icon-btn sm" onclick="App.itinMoveWeek(1)" aria-label="Semana siguiente">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+            </button>
+            <span class="m-card-sub" style="margin-left:4px" id="itin-week-lbl">Esta semana</span>
           </div>
-          <button type="button" class="m-btn m-btn-accent m-btn-sm" onclick="App.openItinSheet(null)">+ Actividad</button>
+          <button type="button" class="m-icon-btn primary" onclick="App.openItinSheet(null)" title="Nueva actividad" aria-label="Nueva actividad">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
         </div>
 
         <div class="itin-days-strip" id="itin-days-strip"></div>
 
-        <div class="m-card" style="padding:12px 14px">
-          <div class="m-row-between">
-            <div>
-              <div style="font-size:16px;font-weight:700" id="itin-day-title">Lunes</div>
-              <div style="font-size:12px;color:var(--text-3)" id="itin-day-date">—</div>
-            </div>
-            <div style="text-align:right">
-              <div style="font-size:18px;font-weight:650;font-variant-numeric:tabular-nums" id="itin-day-prog">0/0</div>
-              <div style="font-size:11px;color:var(--text-3)" id="itin-day-pct">Sin actividades</div>
-            </div>
+        <div class="itin-day-bar-hdr">
+          <div>
+            <div class="itin-day-title" id="itin-day-title">Lunes</div>
+            <div class="m-card-sub" id="itin-day-date">—</div>
+          </div>
+          <div class="itin-day-stat">
+            <b id="itin-day-prog">0/0</b>
+            <span id="itin-day-pct">Día libre</span>
           </div>
         </div>
 
-        <div id="itin-list" style="display:flex;flex-direction:column;gap:10px"></div>
+        <div class="itin-timeline" id="itin-list"></div>
       </section>
 
-      <!-- ═══ TAB 4: NOTAS ═══ -->
+      <!-- ═══ TAB 2: FINANZAS (APPS SCRIPT + BOT DE RECIBOS) ═══ -->
+      <section class="m-view" id="view-finanzas">
+        <div class="m-row-between">
+          <div class="m-row" style="gap:6px">
+            <button type="button" class="m-icon-btn sm" onclick="App.finMoveMonth(-1)" aria-label="Mes anterior">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <span class="fin-month-lbl" id="fin-month-lbl">Diciembre 2026</span>
+            <button type="button" class="m-icon-btn sm" onclick="App.finMoveMonth(1)" aria-label="Mes siguiente">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+            </button>
+          </div>
+          <div class="m-row" style="gap:6px">
+            <button type="button" class="m-icon-btn sm" id="fin-refresh-btn" onclick="App.finLoad(true)" title="Actualizar" aria-label="Actualizar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+            </button>
+            <button type="button" class="m-icon-btn sm" onclick="App.botPickFile()" title="Cargar comprobante con Bot" aria-label="Cargar comprobante">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            </button>
+            <button type="button" class="m-icon-btn sm" onclick="App.openFinConfigSheet()" title="Configurar Apps Script" aria-label="Configurar Finanzas">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+            <button type="button" class="m-icon-btn primary" onclick="App.openFinMovSheet(null)" title="Nuevo movimiento" aria-label="Nuevo movimiento">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="m-card" id="fin-setup-card" hidden>
+          <div class="m-card-title">Conectar Finanzas y Bot de recibos</div>
+          <div class="m-card-sub">Pegá la URL /exec de tu proyecto de Google Apps Script y tu TOKEN. Se guardan únicamente en este celular para leer y cargar directo en tu hoja Movimientos.</div>
+          <button type="button" class="m-btn m-btn-primary m-btn-sm" style="align-self:flex-start" onclick="App.openFinConfigSheet()">Configurar conexión</button>
+        </div>
+
+        <div class="m-card" id="fin-summary-card">
+          <div class="m-row-between">
+            <div>
+              <div class="m-card-sub">Balance del mes (ARS)</div>
+              <div class="fin-big-bal" id="fin-bal-val">$ 0,00</div>
+            </div>
+            <div class="fin-sync-state" id="fin-sync-state"></div>
+          </div>
+          <div class="fin-kpis">
+            <div class="fin-kpi">
+              <span class="m-card-sub">Ingresos</span>
+              <b class="fin-up" id="fin-in-val">$ 0,00</b>
+            </div>
+            <div class="fin-kpi">
+              <span class="m-card-sub">Gastos</span>
+              <b class="fin-down" id="fin-out-val">$ 0,00</b>
+            </div>
+          </div>
+          <div class="fin-cats-bar" id="fin-cats-bar"></div>
+        </div>
+
+        <div class="m-row" style="gap:8px">
+          <input type="search" class="m-input" id="fin-search" placeholder="Buscar movimiento..." oninput="App.renderFinanzas()">
+        </div>
+
+        <div class="m-chips" id="fin-filter-chips">
+          <button type="button" class="m-chip active" data-f="all" onclick="App.setFinFilter('all')">Todos</button>
+          <button type="button" class="m-chip" data-f="Gasto" onclick="App.setFinFilter('Gasto')">Gastos</button>
+          <button type="button" class="m-chip" data-f="Ingreso" onclick="App.setFinFilter('Ingreso')">Ingresos</button>
+          <button type="button" class="m-chip" data-f="Transferencia" onclick="App.setFinFilter('Transferencia')">Transferencias</button>
+        </div>
+
+        <div class="fin-list" id="fin-list"></div>
+      </section>
+
+      <!-- ═══ TAB 4: NOTAS — MOSAICO BENTO DE 2 COLUMNAS ═══ -->
       <section class="m-view" id="view-notas">
         <div class="m-row">
-          <input type="search" class="m-input" id="nt-search" placeholder="Buscar notas…" oninput="App.renderNotas()">
-          <button type="button" class="m-btn m-btn-accent" onclick="App.createNote()">+ Nueva</button>
+          <input type="search" class="m-input" id="nt-search" placeholder="Buscar notas..." oninput="App.renderNotas()">
+          <button type="button" class="m-icon-btn primary" onclick="App.createNote()" title="Nueva nota" aria-label="Nueva nota">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
         </div>
 
-        <div class="m-chips" id="nt-filter-chips">
-          <button type="button" class="m-chip active" data-f="all" onclick="App.setNoteFilter('all')">Todas</button>
-          <button type="button" class="m-chip" data-f="pinned" onclick="App.setNoteFilter('pinned')">Fijadas</button>
+        <div class="m-tabs-line" id="nt-filter-chips">
+          <button type="button" class="active" data-f="all" onclick="App.setNoteFilter('all')">Todas</button>
+          <button type="button" data-f="pinned" onclick="App.setNoteFilter('pinned')">Fijadas</button>
         </div>
 
-        <div id="nt-list" style="display:flex;flex-direction:column;gap:10px"></div>
+        <div class="nt-bento" id="nt-list"></div>
       </section>
 
-      <!-- ═══ TAB 5: MÁS (HUB) ═══ -->
+      <!-- ═══ TAB 5: MÁS (HUB DE MÓDULOS) ═══ -->
       <section class="m-view" id="view-mas">
         <div class="hub-grid">
+          <button type="button" class="hub-item" onclick="App.openSub('tareas')">
+            <div class="hub-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            </div>
+            <div class="hub-txt">
+              <b>Tareas</b>
+              <span id="hub-cnt-tareas">0 pendientes</span>
+            </div>
+            <svg class="m-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+
+          <button type="button" class="hub-item" onclick="App.openSub('passwords')">
+            <div class="hub-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
+            <div class="hub-txt">
+              <b>Contraseñas</b>
+              <span id="hub-cnt-passwords">Solo local · Cifrado AES-256</span>
+            </div>
+            <svg class="m-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+
           <button type="button" class="hub-item" onclick="App.openSub('accesos')">
             <div class="hub-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
             </div>
             <div class="hub-txt">
               <b>Accesos directos</b>
               <span id="hub-cnt-accesos">0 enlaces guardados</span>
             </div>
-            <span style="color:var(--text-3)">›</span>
+            <svg class="m-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
           </button>
 
           <button type="button" class="hub-item" onclick="App.openSub('cursos')">
             <div class="hub-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="3"/><polygon points="10 9.5 15 12 10 14.5 10 9.5"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><polygon points="10 9.5 15 12 10 14.5 10 9.5"/></svg>
             </div>
             <div class="hub-txt">
               <b>Cursos y apuntes</b>
               <span id="hub-cnt-cursos">0 carpetas</span>
             </div>
-            <span style="color:var(--text-3)">›</span>
+            <svg class="m-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
           </button>
 
           <button type="button" class="hub-item" onclick="App.openSub('entrada')">
             <div class="hub-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
             </div>
             <div class="hub-txt">
               <b>Entrada (Jornada)</b>
               <span id="hub-cnt-entrada">Cronómetro e historial de horas</span>
             </div>
-            <span style="color:var(--text-3)">›</span>
+            <svg class="m-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
           </button>
 
           <button type="button" class="hub-item" onclick="App.openSub('cuenta')">
             <div class="hub-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             </div>
             <div class="hub-txt">
-              <b>Cuenta y sincronización</b>
-              <span id="hub-cnt-cuenta">Supabase y perfil</span>
+              <b>Cuenta y conexiones</b>
+              <span id="hub-cnt-cuenta">Supabase y Apps Script</span>
             </div>
-            <span style="color:var(--text-3)">›</span>
+            <svg class="m-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
           </button>
         </div>
+      </section>
 
-        <div class="m-card" style="font-size:12px;color:var(--text-3)">
-          <div><b style="color:var(--text-2)">Privacidad por diseño:</b> las contraseñas cifradas (<code>passwords.enc</code>), la apariencia de escritorio y Finanzas no se suben a la nube ni viajan al teléfono.</div>
+      <!-- ═══ SUBVISTA: TAREAS — LISTA MINIMALISTA ═══ -->
+      <section class="m-view" id="view-sub-tareas">
+        <div class="tk-hdr-bar">
+          <div class="m-tabs-line" id="tk-col-seg">
+            <button type="button" class="active" data-col="todo" onclick="App.setTaskCol('todo')">Por hacer <span class="tab-cnt">0</span></button>
+            <button type="button" data-col="doing" onclick="App.setTaskCol('doing')">En curso <span class="tab-cnt">0</span></button>
+            <button type="button" data-col="done" onclick="App.setTaskCol('done')">Listas <span class="tab-cnt">0</span></button>
+          </div>
+          <div class="m-row" style="gap:6px">
+            <button type="button" class="m-icon-btn sm" id="tk-search-toggle" onclick="App.toggleTaskSearch()" title="Buscar y filtrar" aria-label="Buscar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </button>
+            <button type="button" class="m-icon-btn sm danger" id="tk-clear-done-btn" onclick="App.clearDoneTasks()" hidden title="Vaciar completadas" aria-label="Vaciar completadas">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+            </button>
+            <button type="button" class="m-icon-btn primary sm" onclick="App.openTaskSheet(null)" title="Nueva tarea" aria-label="Nueva tarea">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="tk-tools-drawer" hidden style="display:flex;flex-direction:column;gap:8px">
+          <input type="search" class="m-input" id="tk-search" placeholder="Buscar tareas..." oninput="App.renderTareas()">
+          <div class="m-chips" id="tk-filter-chips">
+            <button type="button" class="m-chip active" data-f="all" onclick="App.setTaskFilter('all')">Todas</button>
+            <button type="button" class="m-chip" data-f="high" onclick="App.setTaskFilter('high')">Urgentes</button>
+            <button type="button" class="m-chip" data-f="soon" onclick="App.setTaskFilter('soon')">Vencen pronto</button>
+          </div>
+        </div>
+
+        <div class="tk-flat-list" id="tk-list"></div>
+
+        <div class="inline-add-row">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" width="16" height="16" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <input type="text" class="inline-add-inp" id="tk-quick-inp" placeholder="Agregar una tarea y presionar Enter"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();App.quickAddTask();}">
+        </div>
+      </section>
+
+      <!-- ═══ SUBVISTA: CONTRASEÑAS (BÓVEDA 100% LOCAL CIFRADA) ═══ -->
+      <section class="m-view" id="view-sub-passwords">
+        <div class="m-card pw-gate" id="pw-setup-box" hidden>
+          <div class="pw-gate-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <div class="m-card-title">Bóveda local de contraseñas</div>
+          <div class="m-card-sub" style="text-align:center">Creá una clave o PIN para cifrar tus credenciales en este teléfono. Nunca se suben a Supabase ni salen del dispositivo.</div>
+          <div class="m-field" style="width:100%">
+            <label for="pw-setup-pin">PIN o clave maestra (mín. 4 caracteres)</label>
+            <input type="password" class="m-input" id="pw-setup-pin" autocomplete="new-password" placeholder="••••">
+          </div>
+          <div class="m-field" style="width:100%">
+            <label for="pw-setup-pin2">Confirmar clave</label>
+            <input type="password" class="m-input" id="pw-setup-pin2" autocomplete="new-password" placeholder="••••"
+              onkeydown="if(event.key==='Enter'){event.preventDefault();App.pwSetupVault();}">
+          </div>
+          <div class="m-feedback err" id="pw-setup-err"></div>
+          <button type="button" class="m-btn m-btn-primary" style="width:100%" onclick="App.pwSetupVault()">Crear bóveda local</button>
+        </div>
+
+        <div class="m-card pw-gate" id="pw-lock-box" hidden>
+          <div class="pw-gate-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <div class="m-card-title">Bóveda bloqueada</div>
+          <div class="m-card-sub">Ingresá tu PIN local para ver tus contraseñas</div>
+          <div class="m-field" style="width:100%">
+            <input type="password" class="m-input" id="pw-unlock-pin" autocomplete="current-password" placeholder="PIN o clave maestra"
+              onkeydown="if(event.key==='Enter'){event.preventDefault();App.pwUnlockVault();}">
+          </div>
+          <div class="m-feedback err" id="pw-unlock-err"></div>
+          <button type="button" class="m-btn m-btn-primary" style="width:100%" onclick="App.pwUnlockVault()">Desbloquear</button>
+          <button type="button" class="m-link-btn" onclick="App.pwResetVaultPrompt()">Olvidé mi clave (reiniciar bóveda)</button>
+        </div>
+
+        <div id="pw-vault-box" hidden style="display:flex;flex-direction:column;gap:12px">
+          <div class="m-row">
+            <input type="search" class="m-input" id="pw-search" placeholder="Buscar cuenta o servicio..." oninput="App.renderPasswords()">
+            <button type="button" class="m-icon-btn" onclick="App.pwLockVault()" title="Bloquear ahora" aria-label="Bloquear bóveda">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </button>
+            <button type="button" class="m-icon-btn primary" onclick="App.openPwSheet(null)" title="Agregar contraseña" aria-label="Agregar contraseña">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+          </div>
+          <div id="pw-list" class="pw-list"></div>
+          <div class="m-card-sub" style="text-align:center;font-size:11.5px">Cifrado local en el teléfono · No se sincroniza con la nube</div>
         </div>
       </section>
 
       <!-- ═══ SUBVISTA: ACCESOS DIRECTOS ═══ -->
       <section class="m-view" id="view-sub-accesos">
         <div class="m-row">
-          <input type="search" class="m-input" id="sc-search-m" placeholder="Buscar accesos…" oninput="App.renderAccesos()">
-          <button type="button" class="m-btn m-btn-sm" onclick="App.openSectionSheet(null)">+ Sección</button>
-          <button type="button" class="m-btn m-btn-accent m-btn-sm" onclick="App.openShortcutSheet(null, null)">+ Acceso</button>
+          <input type="search" class="m-input" id="sc-search-m" placeholder="Buscar accesos..." oninput="App.renderAccesos()">
+          <button type="button" class="m-icon-btn" onclick="App.openSectionSheet(null)" title="Nueva sección" aria-label="Nueva sección">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+          </button>
+          <button type="button" class="m-icon-btn primary" onclick="App.openShortcutSheet(null, null)" title="Nuevo acceso" aria-label="Nuevo acceso">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
         </div>
         <div class="m-chips" id="sc-chips-m">
           <button type="button" class="m-chip active" data-f="all" onclick="App.setScFilter('all')">Todos</button>
-          <button type="button" class="m-chip" data-f="favs" onclick="App.setScFilter('favs')">Favoritos ★</button>
+          <button type="button" class="m-chip" data-f="favs" onclick="App.setScFilter('favs')">Favoritos</button>
         </div>
-        <div id="sc-list-m" style="display:flex;flex-direction:column;gap:14px"></div>
+        <div id="sc-list-m" style="display:flex;flex-direction:column;gap:12px"></div>
       </section>
 
       <!-- ═══ SUBVISTA: CURSOS (CARPETAS) ═══ -->
       <section class="m-view" id="view-sub-cursos">
         <div class="m-row">
-          <input type="search" class="m-input" id="cur-search-m" placeholder="Buscar cursos…" oninput="App.renderCursos()">
-          <button type="button" class="m-btn m-btn-accent" onclick="App.openCursoSheet(null)">+ Carpeta</button>
+          <input type="search" class="m-input" id="cur-search-m" placeholder="Buscar cursos..." oninput="App.renderCursos()">
+          <button type="button" class="m-icon-btn primary" onclick="App.openCursoSheet(null)" title="Nueva carpeta" aria-label="Nueva carpeta">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
         </div>
         <div id="cur-list-m" style="display:flex;flex-direction:column;gap:10px"></div>
       </section>
@@ -259,7 +503,9 @@
             <button type="button" class="m-chip" data-f="pendientes" onclick="App.setCursoVidFilter('pendientes')">Pendientes</button>
             <button type="button" class="m-chip" data-f="vistos" onclick="App.setCursoVidFilter('vistos')">Vistos</button>
           </div>
-          <button type="button" class="m-btn m-btn-accent m-btn-sm" onclick="App.openVideoSheet()">+ Video</button>
+          <button type="button" class="m-icon-btn primary sm" onclick="App.openVideoSheet()" title="Agregar clase" aria-label="Agregar clase">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
         </div>
         <div id="cur-vid-list" style="display:flex;flex-direction:column;gap:10px"></div>
       </section>
@@ -271,19 +517,21 @@
             <span class="m-status-dot" id="en-dot-m"></span>
             <span id="en-status-m">Detenido</span>
           </div>
-          <div style="font-size:38px;font-weight:250;letter-spacing:-1px;font-variant-numeric:tabular-nums" id="en-timer-m">00:00:00</div>
+          <div class="en-big-timer" id="en-timer-m">00:00:00</div>
 
           <div id="en-live-wrap-m" style="width:100%;display:flex;flex-direction:column;gap:8px" hidden>
             <div class="m-row">
-              <input type="text" class="m-input" id="en-live-inp-m" placeholder="Anotar tarea en curso…"
+              <input type="text" class="m-input" id="en-live-inp-m" placeholder="Anotar tarea en curso..."
                 onkeydown="if(event.key==='Enter'){event.preventDefault();App.timerAddLiveTask();}">
-              <button type="button" class="m-btn m-btn-sm" onclick="App.timerAddLiveTask()">+</button>
+              <button type="button" class="m-icon-btn sm" onclick="App.timerAddLiveTask()" aria-label="Agregar tarea en curso">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
             </div>
             <div class="m-chips" id="en-live-chips-m" style="flex-wrap:wrap"></div>
           </div>
 
           <div class="m-row" style="margin-top:4px;gap:10px">
-            <button type="button" class="m-btn m-btn-primary" id="en-btn-toggle-m" onclick="App.timerToggle()">Iniciar</button>
+            <button type="button" class="m-btn m-btn-primary" id="en-btn-toggle-m" onclick="App.timerToggle()">Iniciar jornada</button>
             <button type="button" class="m-btn m-btn-danger" id="en-btn-fin-m" onclick="App.timerOpenFinish()" hidden>Finalizar</button>
           </div>
         </div>
@@ -291,35 +539,45 @@
         <div class="m-2col">
           <div class="m-card" style="padding:12px 14px">
             <span class="m-card-sub">Hoy</span>
-            <b style="font-size:18px" id="en-kpi-hoy-m">0h 0m</b>
+            <b style="font-size:18px;font-variant-numeric:tabular-nums" id="en-kpi-hoy-m">0h 0m</b>
           </div>
           <div class="m-card" style="padding:12px 14px">
             <span class="m-card-sub">Esta semana</span>
-            <b style="font-size:18px" id="en-kpi-sem-m">0h 0m</b>
+            <b style="font-size:18px;font-variant-numeric:tabular-nums" id="en-kpi-sem-m">0h 0m</b>
           </div>
         </div>
 
         <div class="m-row-between">
           <span class="m-card-title">Historial de sesiones</span>
-          <button type="button" class="m-btn m-btn-sm" onclick="App.openEntradaManualSheet(null)">+ Registro manual</button>
+          <button type="button" class="m-icon-btn sm" onclick="App.openEntradaManualSheet(null)" title="Agregar registro manual" aria-label="Registro manual">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
         </div>
         <div id="en-hist-list-m" style="display:flex;flex-direction:column;gap:10px"></div>
       </section>
 
-      <!-- ═══ SUBVISTA: CUENTA Y SINCRONIZACIÓN ═══ -->
+      <!-- ═══ SUBVISTA: CUENTA Y CONEXIONES ═══ -->
       <section class="m-view" id="view-sub-cuenta">
-        <!-- Perfil -->
         <div class="m-card">
           <div class="m-card-title">Perfil</div>
-          <div class="m-card-sub">Nombre para el saludo (se sincroniza con tu PC y notebook)</div>
+          <div class="m-card-sub">Nombre para el saludo (sincronizado con PC)</div>
           <div class="m-row">
-            <input type="text" class="m-input" id="cfg-nombre-inp" maxlength="32" placeholder="ej: Tu nombre"
+            <input type="text" class="m-input" id="cfg-nombre-inp" maxlength="32" placeholder="Tu nombre"
               onkeydown="if(event.key==='Enter'){event.preventDefault();App.saveProfileName();}">
-            <button type="button" class="m-btn" onclick="App.saveProfileName()">Guardar</button>
+            <button type="button" class="m-btn m-btn-sm" onclick="App.saveProfileName()">Guardar</button>
           </div>
         </div>
 
-        <!-- Conexión Supabase -->
+        <div class="m-card">
+          <div class="m-row-between">
+            <div>
+              <div class="m-card-title">Finanzas y Bot (Apps Script)</div>
+              <div class="m-card-sub" id="cfg-fin-status">Sin configurar</div>
+            </div>
+            <button type="button" class="m-btn m-btn-sm" onclick="App.openFinConfigSheet()">Configurar</button>
+          </div>
+        </div>
+
         <div class="m-card">
           <div class="m-card-head">
             <div>
@@ -328,7 +586,6 @@
             </div>
           </div>
 
-          <!-- Formulario desconectado -->
           <div id="cfg-login-box" style="display:flex;flex-direction:column;gap:10px">
             <div class="m-field">
               <label for="cfg-supa-url">Project URL</label>
@@ -336,7 +593,7 @@
             </div>
             <div class="m-field">
               <label for="cfg-supa-key">Clave pública (anon)</label>
-              <input type="password" class="m-input" id="cfg-supa-key" placeholder="eyJhbGci... (API Keys → Legacy anon)" autocomplete="off">
+              <input type="password" class="m-input" id="cfg-supa-key" placeholder="eyJhbGci... (API Keys -> Legacy anon)" autocomplete="off">
             </div>
             <div class="m-field">
               <label for="cfg-supa-email">Email</label>
@@ -350,68 +607,65 @@
             <button type="button" class="m-btn m-btn-primary" id="cfg-btn-login" onclick="App.doSyncLogin()">Conectar y sincronizar</button>
           </div>
 
-          <!-- Panel conectado -->
           <div id="cfg-conn-box" style="display:flex;flex-direction:column;gap:10px" hidden>
-            <div class="m-card" style="background:rgba(255,255,255,0.03);padding:11px 13px;gap:5px">
+            <div class="m-subpanel">
               <div class="m-row-between"><span class="m-card-sub">Cuenta</span><b id="cfg-conn-email">—</b></div>
               <div class="m-row-between"><span class="m-card-sub">Última sync</span><span id="cfg-conn-last">Nunca</span></div>
               <div class="m-row-between"><span class="m-card-sub">Resultado</span><span id="cfg-conn-stats">—</span></div>
             </div>
             <div class="m-row-between">
               <button type="button" class="m-btn m-btn-danger m-btn-sm" onclick="App.doSyncLogout()">Cerrar sesión</button>
-              <button type="button" class="m-btn m-btn-primary" id="cfg-btn-sync-now" onclick="App.doSyncNow()">Sincronizar ahora</button>
+              <button type="button" class="m-btn m-btn-primary m-btn-sm" id="cfg-btn-sync-now" onclick="App.doSyncNow()">Sincronizar</button>
             </div>
           </div>
 
           <div class="m-feedback" id="cfg-sync-feedback"></div>
         </div>
 
-        <!-- Respaldo local -->
         <div class="m-card">
-          <div class="m-card-title">Respaldo local</div>
-          <div class="m-card-sub">Descargá una copia `.json` de los datos guardados en este dispositivo.</div>
-          <button type="button" class="m-btn m-btn-sm" style="align-self:flex-start" onclick="App.exportBackupJson()">Exportar respaldo (.json)</button>
+          <div class="m-row-between">
+            <div>
+              <div class="m-card-title">Respaldo local</div>
+              <div class="m-card-sub">Copia .json de datos en este dispositivo</div>
+            </div>
+            <button type="button" class="m-btn m-btn-sm" onclick="App.exportBackupJson()">Exportar</button>
+          </div>
         </div>
       </section>
 
     </main>
 
-    <!-- BOTTOM NAVIGATION BAR -->
+    <!-- FLOATING BOTTOM PILL NAVIGATION -->
     <nav class="m-nav" aria-label="Navegación principal">
-      <div class="m-nav-inner">
-        <button type="button" class="m-nav-btn active" data-tab="hoy" onclick="App.switchTab('hoy')">
+      <div class="m-nav-pill">
+        <button type="button" class="m-nav-btn" data-tab="itinerario" onclick="App.switchTab('itinerario')" aria-label="Itinerario">
           <span class="m-nav-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9.5 15.5l1.8 1.8 3.7-3.8"/></svg>
           </span>
-          <span class="m-nav-lbl">Hoy</span>
         </button>
 
-        <button type="button" class="m-nav-btn" data-tab="tareas" onclick="App.switchTab('tareas')">
+        <button type="button" class="m-nav-btn" data-tab="finanzas" onclick="App.switchTab('finanzas')" aria-label="Finanzas">
           <span class="m-nav-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><line x1="2.5" y1="10" x2="21.5" y2="10"/><circle cx="16.5" cy="14.5" r="1.1" fill="currentColor" stroke="none"/></svg>
           </span>
-          <span class="m-nav-lbl">Tareas</span>
         </button>
 
-        <button type="button" class="m-nav-btn" data-tab="itinerario" onclick="App.switchTab('itinerario')">
+        <button type="button" class="m-nav-btn active" data-tab="dashboard" onclick="App.switchTab('dashboard')" aria-label="Dashboard">
           <span class="m-nav-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="17" stroke-linejoin="round"><polygon points="127.5,42 216,204 160,154 40,204"/></svg>
           </span>
-          <span class="m-nav-lbl">Itinerario</span>
         </button>
 
-        <button type="button" class="m-nav-btn" data-tab="notas" onclick="App.switchTab('notas')">
+        <button type="button" class="m-nav-btn" data-tab="notas" onclick="App.switchTab('notas')" aria-label="Notas">
           <span class="m-nav-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
           </span>
-          <span class="m-nav-lbl">Notas</span>
         </button>
 
-        <button type="button" class="m-nav-btn" data-tab="mas" onclick="App.switchTab('mas')">
+        <button type="button" class="m-nav-btn" data-tab="mas" onclick="App.switchTab('mas')" aria-label="Más">
           <span class="m-nav-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.6"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.6"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.6"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.6"/></svg>
           </span>
-          <span class="m-nav-lbl">Más</span>
         </button>
       </div>
     </nav>
@@ -422,35 +676,203 @@
   <div class="nt-screen" id="nt-screen" hidden>
     <div class="nt-screen-hdr">
       <div class="nt-screen-bar">
-        <button type="button" class="m-btn m-btn-sm" onclick="App.closeNoteEditor()">‹ Notas</button>
-        <div class="m-seg" style="width:154px">
+        <button type="button" class="m-icon-btn sm round" onclick="App.closeNoteEditor()" aria-label="Volver a notas">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <div class="m-seg" style="width:152px">
           <button type="button" class="active" id="nt-mode-edit" onclick="App.setNoteMode('edit')">Editar</button>
           <button type="button" id="nt-mode-read" onclick="App.setNoteMode('read')">Lectura</button>
         </div>
         <div class="m-row" style="gap:6px">
-          <button type="button" class="m-icon-btn" id="nt-pin-btn" onclick="App.toggleActiveNotePin()" title="Fijar">📌</button>
-          <button type="button" class="m-icon-btn" style="color:var(--danger)" onclick="App.deleteActiveNote()" title="Eliminar">🗑</button>
+          <button type="button" class="m-icon-btn sm" id="nt-pin-btn" onclick="App.toggleActiveNotePin()" title="Fijar nota" aria-label="Fijar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+          </button>
+          <button type="button" class="m-icon-btn sm danger" onclick="App.deleteActiveNote()" title="Eliminar nota" aria-label="Eliminar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+          </button>
         </div>
       </div>
       <div class="nt-toolbar" id="nt-toolbar">
         <button type="button" class="nt-tbtn" onclick="App.noteFmt('bold')"><b>B</b></button>
         <button type="button" class="nt-tbtn" onclick="App.noteFmt('italic')"><i>I</i></button>
         <button type="button" class="nt-tbtn" onclick="App.noteFmt('h2')">H2</button>
-        <button type="button" class="nt-tbtn" onclick="App.noteFmt('list')">• Lista</button>
-        <button type="button" class="nt-tbtn" onclick="App.noteFmt('check')">☑ Check</button>
+        <button type="button" class="nt-tbtn" onclick="App.noteFmt('list')">Lista</button>
+        <button type="button" class="nt-tbtn" onclick="App.noteFmt('check')">Check</button>
         <button type="button" class="nt-tbtn" onclick="App.noteFmt('code')">&lt;/&gt;</button>
         <span style="margin-left:auto;font-size:11px;color:var(--text-3)" id="nt-save-lbl">Guardado</span>
       </div>
     </div>
 
     <div class="nt-editor-body">
-      <input type="text" class="nt-title-inp" id="nt-ed-title" placeholder="Título de la nota…" oninput="App.onNoteInput()">
+      <input type="text" class="nt-title-inp" id="nt-ed-title" placeholder="Título..." oninput="App.onNoteInput()">
       <div class="m-row-between" style="flex-wrap:wrap;gap:8px">
         <div class="swatches-row" id="nt-ed-colors"></div>
         <input type="text" class="nt-tag-inp" id="nt-ed-tag" maxlength="24" placeholder="+ Etiqueta" oninput="App.onNoteInput()">
       </div>
-      <textarea class="nt-body-ta" id="nt-ed-body" placeholder="Escribí en Markdown (**negrita**, ## títulos, - [ ] checklists)…" oninput="App.onNoteInput()"></textarea>
+      <textarea class="nt-body-ta" id="nt-ed-body" placeholder="Escribí en Markdown (**negrita**, ## títulos, - [ ] checklists)..." oninput="App.onNoteInput()"></textarea>
       <div class="md-view" id="nt-ed-preview" hidden></div>
+    </div>
+  </div>
+
+  <!-- ═══ SHEET: CONFIGURACIÓN FINANZAS Y BOT ═══ -->
+  <div class="m-sheet-backdrop" id="sheet-fin-config" hidden onclick="if(event.target===this)App.closeSheet('sheet-fin-config')">
+    <div class="m-sheet">
+      <div class="m-sheet-handle"></div>
+      <div class="m-sheet-hdr">
+        <span class="m-sheet-title">Conexión Finanzas y Bot</span>
+        <button type="button" class="m-icon-btn sm" onclick="App.closeSheet('sheet-fin-config')" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="m-card-sub">Usá la misma URL de implementación web (/exec) y el TOKEN que tenés en Apps Script (Bot.gs + Código.gs).</div>
+      <div class="m-field">
+        <label for="sh-fc-url">URL Web App de Apps Script</label>
+        <input type="url" class="m-input" id="sh-fc-url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
+      </div>
+      <div class="m-field">
+        <label for="sh-fc-token">TOKEN del script</label>
+        <input type="password" class="m-input" id="sh-fc-token" placeholder="Tu TOKEN de Propiedades del script" autocomplete="off">
+      </div>
+      <div class="m-feedback" id="sh-fc-feedback"></div>
+      <div class="m-row-between" style="margin-top:4px">
+        <button type="button" class="m-btn m-btn-danger m-btn-sm" id="sh-fc-clear" onclick="App.clearFinConfig()" hidden>Desconectar</button>
+        <div class="m-row" style="margin-left:auto">
+          <button type="button" class="m-btn m-btn-sm" onclick="App.closeSheet('sheet-fin-config')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary m-btn-sm" id="sh-fc-save-btn" onclick="App.saveFinConfig()">Probar y guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ SHEET: MOVIMIENTO DE FINANZAS / REVISIÓN BORRADOR BOT ═══ -->
+  <div class="m-sheet-backdrop" id="sheet-fin-mov" hidden onclick="if(event.target===this)App.closeSheet('sheet-fin-mov')">
+    <div class="m-sheet">
+      <div class="m-sheet-handle"></div>
+      <div class="m-sheet-hdr">
+        <span class="m-sheet-title" id="sh-fm-header">Nuevo movimiento</span>
+        <button type="button" class="m-icon-btn sm" onclick="App.closeSheet('sheet-fin-mov')" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="fin-warn-box" id="sh-fm-warn" hidden></div>
+      <div class="m-chips" id="sh-fm-cands" hidden></div>
+
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-fm-tipo">Tipo</label>
+          <select class="m-select" id="sh-fm-tipo" onchange="App.onFinTipoChange()">
+            <option value="Gasto">Gasto</option>
+            <option value="Ingreso">Ingreso</option>
+            <option value="Transferencia">Transferencia</option>
+          </select>
+        </div>
+        <div class="m-field">
+          <label for="sh-fm-fecha">Fecha</label>
+          <input type="date" class="m-input" id="sh-fm-fecha">
+        </div>
+      </div>
+
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-fm-monto">Monto</label>
+          <input type="number" step="0.01" inputmode="decimal" class="m-input" id="sh-fm-monto" placeholder="0.00">
+        </div>
+        <div class="m-field">
+          <label for="sh-fm-moneda">Moneda</label>
+          <select class="m-select" id="sh-fm-moneda">
+            <option value="ARS">ARS</option>
+            <option value="USD">USD</option>
+            <option value="EUR">EUR</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="m-field">
+        <label for="sh-fm-desc">Descripción</label>
+        <input type="text" class="m-input" id="sh-fm-desc" placeholder="Comercio o concepto">
+      </div>
+
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-fm-cat">Categoría</label>
+          <select class="m-select" id="sh-fm-cat"></select>
+        </div>
+        <div class="m-field">
+          <label for="sh-fm-cuenta">Cuenta</label>
+          <select class="m-select" id="sh-fm-cuenta"></select>
+        </div>
+      </div>
+
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-fm-medio">Medio de pago</label>
+          <select class="m-select" id="sh-fm-medio"></select>
+        </div>
+        <div class="m-field" id="sh-fm-dest-field" hidden>
+          <label for="sh-fm-dest">Cuenta destino</label>
+          <select class="m-select" id="sh-fm-dest"></select>
+        </div>
+      </div>
+
+      <div class="m-field">
+        <label for="sh-fm-notas">Notas</label>
+        <input type="text" class="m-input" id="sh-fm-notas" placeholder="Opcional">
+      </div>
+
+      <div class="m-feedback err" id="sh-fm-err" hidden></div>
+
+      <div class="m-row-between" style="margin-top:4px">
+        <button type="button" class="m-btn m-btn-danger m-btn-sm" id="sh-fm-del" onclick="App.deleteFinMovSheet()" hidden>Eliminar</button>
+        <div class="m-row" style="margin-left:auto">
+          <button type="button" class="m-btn m-btn-sm" onclick="App.closeSheet('sheet-fin-mov')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary m-btn-sm" id="sh-fm-save-btn" onclick="App.saveFinMovSheet()">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ SHEET: CONTRASEÑA LOCAL ═══ -->
+  <div class="m-sheet-backdrop" id="sheet-password" hidden onclick="if(event.target===this)App.closeSheet('sheet-password')">
+    <div class="m-sheet">
+      <div class="m-sheet-handle"></div>
+      <div class="m-sheet-hdr">
+        <span class="m-sheet-title" id="sh-pw-header">Nueva credencial</span>
+        <button type="button" class="m-icon-btn sm" onclick="App.closeSheet('sheet-password')" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="m-field">
+        <label for="sh-pw-site">Servicio o sitio</label>
+        <input type="text" class="m-input" id="sh-pw-site" placeholder="ej: Banco Galicia, Gmail">
+      </div>
+      <div class="m-field">
+        <label for="sh-pw-user">Usuario / Email</label>
+        <input type="text" class="m-input" id="sh-pw-user" placeholder="usuario@mail.com" autocomplete="off">
+      </div>
+      <div class="m-field">
+        <label for="sh-pw-secret">Contraseña</label>
+        <div class="m-row" style="gap:6px">
+          <input type="password" class="m-input" id="sh-pw-secret" autocomplete="new-password" placeholder="••••••••">
+          <button type="button" class="m-icon-btn sm" id="sh-pw-eye" onclick="App.pwToggleSecretVis()" title="Mostrar / ocultar" aria-label="Mostrar u ocultar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+          <button type="button" class="m-icon-btn sm" onclick="App.pwGenerateRandom()" title="Generar clave fuerte" aria-label="Generar contraseña">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="m-field">
+        <label for="sh-pw-notes">Notas (opcional)</label>
+        <textarea class="m-textarea" id="sh-pw-notes" rows="2" placeholder="PIN extra, preguntas de seguridad..."></textarea>
+      </div>
+      <div class="m-row-between" style="margin-top:4px">
+        <button type="button" class="m-btn m-btn-danger m-btn-sm" id="sh-pw-del" onclick="App.deletePwSheet()" hidden>Eliminar</button>
+        <div class="m-row" style="margin-left:auto">
+          <button type="button" class="m-btn m-btn-sm" onclick="App.closeSheet('sheet-password')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary m-btn-sm" onclick="App.savePwSheet()">Guardar</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -460,7 +882,9 @@
       <div class="m-sheet-handle"></div>
       <div class="m-sheet-hdr">
         <span class="m-sheet-title" id="sh-tk-header">Nueva tarea</span>
-        <button type="button" class="m-icon-btn" onclick="App.closeSheet('sheet-task')">✕</button>
+        <button type="button" class="m-icon-btn sm" onclick="App.closeSheet('sheet-task')" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
       </div>
       <div class="m-field">
         <label for="sh-tk-title">Nombre</label>
@@ -479,8 +903,8 @@
           <label for="sh-tk-col">Columna</label>
           <select class="m-select" id="sh-tk-col">
             <option value="todo">Por hacer</option>
-            <option value="doing">En progreso</option>
-            <option value="done">Completadas</option>
+            <option value="doing">En curso</option>
+            <option value="done">Listas</option>
           </select>
         </div>
       </div>
@@ -494,13 +918,13 @@
       </div>
       <div class="m-field">
         <label for="sh-tk-notes">Notas</label>
-        <textarea class="m-textarea" id="sh-tk-notes" rows="2" placeholder="Detalles o links…"></textarea>
+        <textarea class="m-textarea" id="sh-tk-notes" rows="2" placeholder="Detalles o links..."></textarea>
       </div>
       <div class="m-row-between" style="margin-top:4px">
-        <button type="button" class="m-btn m-btn-danger" id="sh-tk-del" onclick="App.deleteTaskFromSheet()" hidden>Eliminar</button>
+        <button type="button" class="m-btn m-btn-danger m-btn-sm" id="sh-tk-del" onclick="App.deleteTaskFromSheet()" hidden>Eliminar</button>
         <div class="m-row" style="margin-left:auto">
-          <button type="button" class="m-btn" onclick="App.closeSheet('sheet-task')">Cancelar</button>
-          <button type="button" class="m-btn m-btn-primary" onclick="App.saveTaskSheet()">Guardar</button>
+          <button type="button" class="m-btn m-btn-sm" onclick="App.closeSheet('sheet-task')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary m-btn-sm" onclick="App.saveTaskSheet()">Guardar</button>
         </div>
       </div>
     </div>
@@ -512,7 +936,9 @@
       <div class="m-sheet-handle"></div>
       <div class="m-sheet-hdr">
         <span class="m-sheet-title" id="sh-it-header">Nueva actividad</span>
-        <button type="button" class="m-icon-btn" onclick="App.closeSheet('sheet-itin')">✕</button>
+        <button type="button" class="m-icon-btn sm" onclick="App.closeSheet('sheet-itin')" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
       </div>
       <div class="m-field">
         <label for="sh-it-texto">Actividad</label>
@@ -555,12 +981,11 @@
       </div>
       <div class="m-field">
         <label for="sh-it-notas">Notas</label>
-        <textarea class="m-textarea" id="sh-it-notas" rows="2" placeholder="Lugar, aula, link…"></textarea>
+        <textarea class="m-textarea" id="sh-it-notas" rows="2" placeholder="Lugar, aula, link..."></textarea>
       </div>
       <div class="m-feedback err" id="sh-it-err" hidden></div>
 
-      <!-- Opciones de borrado para actividades repetidas -->
-      <div class="m-card" id="sh-it-del-choice" style="background:rgba(248,113,113,0.08);border-color:rgba(248,113,113,0.3)" hidden>
+      <div class="m-card" id="sh-it-del-choice" style="background:rgba(248,113,113,0.08);border-color:rgba(248,113,113,0.26)" hidden>
         <div style="font-size:13px;font-weight:600;color:#fca5a5">¿Cómo querés eliminar esta actividad repetida?</div>
         <div class="m-row" style="flex-wrap:wrap">
           <button type="button" class="m-btn m-btn-sm" onclick="App.confirmDeleteItin('dia')">Solo este día</button>
@@ -569,10 +994,10 @@
       </div>
 
       <div class="m-row-between">
-        <button type="button" class="m-btn m-btn-danger" id="sh-it-del-btn" onclick="App.requestDeleteItin()" hidden>Eliminar</button>
+        <button type="button" class="m-btn m-btn-danger m-btn-sm" id="sh-it-del-btn" onclick="App.requestDeleteItin()" hidden>Eliminar</button>
         <div class="m-row" style="margin-left:auto">
-          <button type="button" class="m-btn" onclick="App.closeSheet('sheet-itin')">Cancelar</button>
-          <button type="button" class="m-btn m-btn-primary" onclick="App.saveItinSheet()">Guardar</button>
+          <button type="button" class="m-btn m-btn-sm" onclick="App.closeSheet('sheet-itin')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary m-btn-sm" onclick="App.saveItinSheet()">Guardar</button>
         </div>
       </div>
     </div>
@@ -584,7 +1009,9 @@
       <div class="m-sheet-handle"></div>
       <div class="m-sheet-hdr">
         <span class="m-sheet-title" id="sh-sc-header">Acceso directo</span>
-        <button type="button" class="m-icon-btn" onclick="App.closeSheet('sheet-shortcut')">✕</button>
+        <button type="button" class="m-icon-btn sm" onclick="App.closeSheet('sheet-shortcut')" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
       </div>
       <div class="m-field">
         <label for="sh-sc-name">Nombre</label>
@@ -600,7 +1027,7 @@
           <select class="m-select" id="sh-sc-sec"></select>
         </div>
         <div class="m-field">
-          <label for="sh-sc-emoji">Emoji opcional</label>
+          <label for="sh-sc-emoji">Inicial / Símbolo</label>
           <input type="text" class="m-input" id="sh-sc-emoji" maxlength="4" placeholder="Auto favicon">
         </div>
       </div>
@@ -609,10 +1036,10 @@
         <span>Destacar en Favoritos</span>
       </label>
       <div class="m-row-between">
-        <button type="button" class="m-btn m-btn-danger" id="sh-sc-del" onclick="App.deleteShortcutSheet()" hidden>Eliminar</button>
+        <button type="button" class="m-btn m-btn-danger m-btn-sm" id="sh-sc-del" onclick="App.deleteShortcutSheet()" hidden>Eliminar</button>
         <div class="m-row" style="margin-left:auto">
-          <button type="button" class="m-btn" onclick="App.closeSheet('sheet-shortcut')">Cancelar</button>
-          <button type="button" class="m-btn m-btn-primary" onclick="App.saveShortcutSheet()">Guardar</button>
+          <button type="button" class="m-btn m-btn-sm" onclick="App.closeSheet('sheet-shortcut')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary m-btn-sm" onclick="App.saveShortcutSheet()">Guardar</button>
         </div>
       </div>
     </div>
@@ -624,7 +1051,9 @@
       <div class="m-sheet-handle"></div>
       <div class="m-sheet-hdr">
         <span class="m-sheet-title" id="sh-sec-header">Sección</span>
-        <button type="button" class="m-icon-btn" onclick="App.closeSheet('sheet-section')">✕</button>
+        <button type="button" class="m-icon-btn sm" onclick="App.closeSheet('sheet-section')" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
       </div>
       <div class="m-field">
         <label for="sh-sec-name">Nombre de la sección</label>
@@ -635,10 +1064,10 @@
         <div class="swatches-row" id="sh-sec-colors"></div>
       </div>
       <div class="m-row-between">
-        <button type="button" class="m-btn m-btn-danger" id="sh-sec-del" onclick="App.deleteSectionSheet()" hidden>Eliminar</button>
+        <button type="button" class="m-btn m-btn-danger m-btn-sm" id="sh-sec-del" onclick="App.deleteSectionSheet()" hidden>Eliminar</button>
         <div class="m-row" style="margin-left:auto">
-          <button type="button" class="m-btn" onclick="App.closeSheet('sheet-section')">Cancelar</button>
-          <button type="button" class="m-btn m-btn-primary" onclick="App.saveSectionSheet()">Guardar</button>
+          <button type="button" class="m-btn m-btn-sm" onclick="App.closeSheet('sheet-section')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary m-btn-sm" onclick="App.saveSectionSheet()">Guardar</button>
         </div>
       </div>
     </div>
@@ -650,7 +1079,9 @@
       <div class="m-sheet-handle"></div>
       <div class="m-sheet-hdr">
         <span class="m-sheet-title" id="sh-cur-header">Carpeta de curso</span>
-        <button type="button" class="m-icon-btn" onclick="App.closeSheet('sheet-curso')">✕</button>
+        <button type="button" class="m-icon-btn sm" onclick="App.closeSheet('sheet-curso')" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
       </div>
       <div class="m-field">
         <label for="sh-cur-name">Nombre del curso</label>
@@ -666,25 +1097,27 @@
       </div>
       <div class="m-field">
         <label for="sh-cur-notas">Apuntes generales del curso</label>
-        <textarea class="m-textarea" id="sh-cur-notas" rows="4" placeholder="Notas o resumen del curso…"></textarea>
+        <textarea class="m-textarea" id="sh-cur-notas" rows="4" placeholder="Notas o resumen del curso..."></textarea>
       </div>
       <div class="m-row-between">
-        <button type="button" class="m-btn m-btn-danger" id="sh-cur-del" onclick="App.deleteCursoSheet()" hidden>Eliminar</button>
+        <button type="button" class="m-btn m-btn-danger m-btn-sm" id="sh-cur-del" onclick="App.deleteCursoSheet()" hidden>Eliminar</button>
         <div class="m-row" style="margin-left:auto">
-          <button type="button" class="m-btn" onclick="App.closeSheet('sheet-curso')">Cancelar</button>
-          <button type="button" class="m-btn m-btn-primary" onclick="App.saveCursoSheet()">Guardar</button>
+          <button type="button" class="m-btn m-btn-sm" onclick="App.closeSheet('sheet-curso')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary m-btn-sm" onclick="App.saveCursoSheet()">Guardar</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ═══ SHEET: VIDEO DE CURSO / APUNTES DE CLASE ═══ -->
+  <!-- ═══ SHEET: VIDEO DE CURSO ═══ -->
   <div class="m-sheet-backdrop" id="sheet-video" hidden onclick="if(event.target===this)App.closeSheet('sheet-video')">
     <div class="m-sheet">
       <div class="m-sheet-handle"></div>
       <div class="m-sheet-hdr">
         <span class="m-sheet-title" id="sh-vid-header">Agregar video</span>
-        <button type="button" class="m-icon-btn" onclick="App.closeSheet('sheet-video')">✕</button>
+        <button type="button" class="m-icon-btn sm" onclick="App.closeSheet('sheet-video')" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
       </div>
       <div class="m-field" id="sh-vid-url-field">
         <label for="sh-vid-url">Link o ID de YouTube</label>
@@ -696,14 +1129,14 @@
       </div>
       <div class="m-field">
         <label for="sh-vid-notas">Apuntes de esta clase</label>
-        <textarea class="m-textarea" id="sh-vid-notas" rows="5" placeholder="Tus notas sobre este video…"></textarea>
+        <textarea class="m-textarea" id="sh-vid-notas" rows="5" placeholder="Tus notas sobre este video..."></textarea>
       </div>
       <div class="m-feedback err" id="sh-vid-err" hidden></div>
       <div class="m-row-between">
-        <button type="button" class="m-btn m-btn-danger" id="sh-vid-del" onclick="App.deleteVideoSheet()" hidden>Eliminar</button>
+        <button type="button" class="m-btn m-btn-danger m-btn-sm" id="sh-vid-del" onclick="App.deleteVideoSheet()" hidden>Eliminar</button>
         <div class="m-row" style="margin-left:auto">
-          <button type="button" class="m-btn" onclick="App.closeSheet('sheet-video')">Cancelar</button>
-          <button type="button" class="m-btn m-btn-primary" onclick="App.saveVideoSheet()">Guardar</button>
+          <button type="button" class="m-btn m-btn-sm" onclick="App.closeSheet('sheet-video')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary m-btn-sm" onclick="App.saveVideoSheet()">Guardar</button>
         </div>
       </div>
     </div>
@@ -715,7 +1148,9 @@
       <div class="m-sheet-handle"></div>
       <div class="m-sheet-hdr">
         <span class="m-sheet-title">Finalizar jornada</span>
-        <button type="button" class="m-icon-btn" onclick="App.timerCancelFinish()">✕</button>
+        <button type="button" class="m-icon-btn sm" onclick="App.timerCancelFinish()" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
       </div>
       <div style="text-align:center;padding:4px 0">
         <div class="m-card-sub">Duración registrada</div>
@@ -726,8 +1161,8 @@
         <textarea class="m-textarea" id="sh-en-fin-tareas" rows="4" placeholder="Avancé con el proyecto&#10;Revisé pendientes"></textarea>
       </div>
       <div class="m-row" style="justify-content:flex-end">
-        <button type="button" class="m-btn" onclick="App.timerCancelFinish()">Seguir contando</button>
-        <button type="button" class="m-btn m-btn-primary" onclick="App.timerConfirmFinish()">Guardar sesión</button>
+        <button type="button" class="m-btn m-btn-sm" onclick="App.timerCancelFinish()">Seguir contando</button>
+        <button type="button" class="m-btn m-btn-primary m-btn-sm" onclick="App.timerConfirmFinish()">Guardar sesión</button>
       </div>
     </div>
   </div>
@@ -738,7 +1173,9 @@
       <div class="m-sheet-handle"></div>
       <div class="m-sheet-hdr">
         <span class="m-sheet-title" id="sh-enm-header">Registro manual</span>
-        <button type="button" class="m-icon-btn" onclick="App.closeSheet('sheet-entrada-manual')">✕</button>
+        <button type="button" class="m-icon-btn sm" onclick="App.closeSheet('sheet-entrada-manual')" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
       </div>
       <div class="m-2col">
         <div class="m-field">
@@ -766,11 +1203,24 @@
       </div>
       <div class="m-feedback err" id="sh-enm-err" hidden></div>
       <div class="m-row-between">
-        <button type="button" class="m-btn m-btn-danger" id="sh-enm-del" onclick="App.deleteEntradaManual()" hidden>Eliminar</button>
+        <button type="button" class="m-btn m-btn-danger m-btn-sm" id="sh-enm-del" onclick="App.deleteEntradaManual()" hidden>Eliminar</button>
         <div class="m-row" style="margin-left:auto">
-          <button type="button" class="m-btn" onclick="App.closeSheet('sheet-entrada-manual')">Cancelar</button>
-          <button type="button" class="m-btn m-btn-primary" onclick="App.saveEntradaManual()">Guardar</button>
+          <button type="button" class="m-btn m-btn-sm" onclick="App.closeSheet('sheet-entrada-manual')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary m-btn-sm" onclick="App.saveEntradaManual()">Guardar</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ SHEET: CONFIRMACIÓN OSCURA PROPIA ═══ -->
+  <div class="m-sheet-backdrop" id="sheet-confirm" hidden onclick="if(event.target===this)App.resolveConfirm(false)">
+    <div class="m-sheet">
+      <div class="m-sheet-handle"></div>
+      <div class="m-sheet-title" id="sh-cf-title">Confirmar</div>
+      <div class="m-card-sub" style="font-size:13.5px;color:var(--text-2);white-space:pre-line" id="sh-cf-msg"></div>
+      <div class="m-row" style="justify-content:flex-end;margin-top:6px">
+        <button type="button" class="m-btn m-btn-sm" onclick="App.resolveConfirm(false)">Cancelar</button>
+        <button type="button" class="m-btn m-btn-danger m-btn-sm" id="sh-cf-ok" onclick="App.resolveConfirm(true)">Confirmar</button>
       </div>
     </div>
   </div>

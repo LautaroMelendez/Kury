@@ -1,20 +1,45 @@
 /* ═════════════════════════════════════════════════════════════════════════
-   KURY MOBILE — app.js (Fase 2B)
-   Controlador completo de las 5 pestañas + subvistas + manejo nativo Atrás
-   100% compatible con los esquemas de datos de Kury Desktop y supabase_sync.py
+   KURY MOBILE — app.js (v1.1 Redesign + Bot + Finanzas + Bóveda Local)
+   100% compatible con Kury Desktop, sync-client.js (Supabase) y Apps Script
    ═════════════════════════════════════════════════════════════════════════ */
 (function (global) {
   'use strict';
 
-  const COLORS = ['#6366f1', '#14b8a6', '#f59e0b', '#f43f5e', '#a855f7', '#38bdf8'];
+  const COLORS = ['#38bdf8', '#a855f7', '#14b8a6', '#f59e0b', '#f43f5e', '#6366f1'];
   const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
   const DIAS_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const DIAS_INI = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
   const ENTRADA_ACTIVA_KEY = 'kury_mobile_entrada_activa_v1';
   const USER_EDITED_KEY = 'kury_mobile_user_edited_v1';
+  const FIN_CFG_KEY = 'kury_mobile_fin_cfg_v1';
+  const FIN_CACHE_KEY = 'kury_mobile_fin_cache_v1';
+  const VAULT_KEY = 'kury_mobile_vault_v1';
 
-  // ── Estado en memoria ───────────────────────────────────────────────────
+  const FIN_CATS_DEFAULT = ['Sueldo', 'Freelance', 'Ventas', 'Comida', 'Transporte', 'Vivienda', 'Servicios', 'Salud', 'Educación', 'Ocio', 'Suscripciones', 'Ropa', 'Impuestos', 'Regalos', 'Transferencias', 'Otros'];
+  const FIN_CUENTAS_DEFAULT = ['Mercado Pago', 'Banco', 'Efectivo', 'Tarjeta de crédito'];
+  const FIN_MEDIOS_DEFAULT = ['Débito', 'Transferencia', 'QR', 'Efectivo', 'Crédito', 'Otro'];
+
+  // ── SVGs lineales unificados (cero emojis) ──────────────────────────────
+  const SVG = {
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',
+    chevDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+    chevUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>',
+    arrowRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>',
+    arrowLeft: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>',
+    pin: '<svg class="nt-pin-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>',
+    star: '<svg viewBox="0 0 24 24" fill="currentColor" width="11" height="11"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+    eyeOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
+    note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="12" height="12" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/></svg>',
+    external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="11" height="11" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+  };
+
+  // ── Estado en memoria (Supabase) ────────────────────────────────────────
   let datos = {};
   let notes = [];
   let tasks = { todo: [], doing: [], done: [] };
@@ -23,19 +48,21 @@
   let entradas = [];
   let cursos = { carpetas: [], ultimo: null };
 
-  // UI state
-  let currentTab = 'hoy';
-  let currentSub = null; // null | 'accesos' | 'cursos' | 'curso-detalle' | 'entrada' | 'cuenta'
+  // ── Estado UI & Navegación ──────────────────────────────────────────────
+  let currentTab = 'dashboard';
+  let currentSub = null;
+  let subOriginTab = 'mas';
+
   let taskCol = 'todo';
   let taskFilter = 'all';
   let taskExpanded = {};
-  let editingTask = null; // { col, id }
+  let editingTask = null;
 
   let itinSemana = 0;
   let itinDia = (new Date().getDay() + 6) % 7;
   let itinExp = {};
   let itinColorSel = COLORS[0];
-  let editingItin = null; // { id, key }
+  let editingItin = null;
   let itinDaysSel = new Set([itinDia]);
 
   let noteFilter = 'all';
@@ -44,7 +71,7 @@
   let noteSaveTimer = null;
 
   let scFilter = 'all';
-  let editingSc = null; // { secId, itemId }
+  let editingSc = null;
   let editingSecId = null;
   let secColorSel = COLORS[0];
 
@@ -54,8 +81,7 @@
   let cursoColorSel = COLORS[0];
   let editingVideoId = null;
 
-  // Timer Entrada (sin drift)
-  let enEstado = 'detenido'; // 'detenido' | 'corriendo' | 'pausado'
+  let enEstado = 'detenido';
   let enStartMs = null;
   let enBaseSeg = 0;
   let enInicioIso = '';
@@ -63,15 +89,42 @@
   let enTickTimer = null;
   let editingEntradaId = null;
 
+  // Finanzas & Bot (Apps Script)
+  let finCfg = { url: '', token: '' };
+  let finMovs = [];
+  let finListas = { categorias: [...FIN_CATS_DEFAULT], cuentas: [...FIN_CUENTAS_DEFAULT], medios: [...FIN_MEDIOS_DEFAULT], estados: ['Confirmado', 'Pendiente'] };
+  let finLastFetch = '';
+  let finLoading = false;
+  let finFilter = 'all';
+  let finYear = new Date().getFullYear();
+  let finMonth = new Date().getMonth();
+  let editingFinMovId = null;
+  let activeDraftIndex = null;
+
+  let botMessages = [];
+  let botBusy = false;
+  let micRecording = false;
+  let micCtx = null;
+  let micStream = null;
+  let micNode = null;
+  let micChunks = [];
+  let micSampleRate = 44100;
+
+  // Contraseñas locales
+  let pwUnlocked = false;
+  let pwPinMem = '';
+  let pwItems = [];
+  let pwRevealed = {};
+  let editingPwId = null;
+
+  let confirmResolver = null;
   let toastTimer = null;
   let lastFocusSync = 0;
 
   // ── Utilidades base ─────────────────────────────────────────────────────
   const $ = id => document.getElementById(id);
 
-  function nowIso() {
-    return new Date().toISOString();
-  }
+  function nowIso() { return new Date().toISOString(); }
 
   function genId(pref) {
     return (pref || 'id_') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -125,6 +178,15 @@
     return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
   }
 
+  function formatMoney(n, moneda) {
+    const val = Number(n) || 0;
+    const neg = val < 0;
+    const abs = Math.abs(val).toFixed(2).split('.');
+    const intFmt = abs[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const pref = moneda && moneda !== 'ARS' ? `${moneda} ` : '$ ';
+    return `${neg ? '-' : ''}${pref}${intFmt},${abs[1]}`;
+  }
+
   function inicioSemana(ref) {
     const d = new Date(ref);
     const day = d.getDay();
@@ -151,6 +213,27 @@
     toastTimer = setTimeout(() => { el.hidden = true; }, 2400);
   }
 
+  function copyToClipboard(text, label) {
+    const str = String(text || '');
+    if (!str) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(str).then(() => showToast(label || 'Copiado')).catch(() => fallbackCopy(str, label));
+    } else {
+      fallbackCopy(str, label);
+    }
+  }
+
+  function fallbackCopy(str, label) {
+    const ta = document.createElement('textarea');
+    ta.value = str;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); showToast(label || 'Copiado'); } catch (_) {}
+    ta.remove();
+  }
+
   function openExternalUrl(rawUrl) {
     const s = String(rawUrl || '').trim();
     if (!s) return;
@@ -158,7 +241,26 @@
     global.open(full, '_blank', 'noopener');
   }
 
-  // ── Normalizadores (espejo de Kury Desktop) ─────────────────────────────
+  function askConfirm(title, message, okText) {
+    return new Promise(resolve => {
+      confirmResolver = resolve;
+      $('sh-cf-title').textContent = title || 'Confirmar';
+      $('sh-cf-msg').textContent = message || '';
+      $('sh-cf-ok').textContent = okText || 'Confirmar';
+      openSheet('sheet-confirm');
+    });
+  }
+
+  function resolveConfirm(val) {
+    closeSheet('sheet-confirm');
+    if (confirmResolver) {
+      const r = confirmResolver;
+      confirmResolver = null;
+      r(!!val);
+    }
+  }
+
+  // ── Normalizadores ──────────────────────────────────────────────────────
   function normNotes(arr) {
     return (Array.isArray(arr) ? arr : []).filter(n => n && typeof n === 'object').map(n => ({
       id: n.id || genId('nt_'),
@@ -322,20 +424,19 @@
   }
 
   function pushNavHistory() {
-    try {
-      global.history.pushState({ kuryNav: true }, '');
-    } catch (_) {}
+    try { global.history.pushState({ kuryNav: true }, ''); } catch (_) {}
   }
 
   function handleBackAction() {
-    const openSheet = anyOpenSheetId();
-    if (openSheet) {
-      if (openSheet === 'sheet-entrada-fin') timerCancelFinish();
-      else closeSheet(openSheet, true);
+    const openSheetId = anyOpenSheetId();
+    if (openSheetId) {
+      if (openSheetId === 'sheet-confirm') resolveConfirm(false);
+      else if (openSheetId === 'sheet-entrada-fin') timerCancelFinish();
+      else closeSheet(openSheetId);
       return true;
     }
     if (!$('nt-screen').hidden) {
-      closeNoteEditor(true);
+      closeNoteEditor();
       return true;
     }
     if (currentSub === 'curso-detalle') {
@@ -345,31 +446,26 @@
     }
     if (currentSub) {
       currentSub = null;
-      currentTab = 'mas';
+      currentTab = subOriginTab || 'mas';
       updateShellNavigation();
       return true;
     }
-    if (currentTab !== 'hoy') {
-      currentTab = 'hoy';
+    if (currentTab !== 'dashboard') {
+      currentTab = 'dashboard';
       updateShellNavigation();
       return true;
     }
     return false;
   }
 
-  global.addEventListener('popstate', () => {
-    handleBackAction();
-  });
+  global.addEventListener('popstate', () => { handleBackAction(); });
 
-  // Hook nativo Capacitor Android App.backButton (listo para el APK del Paso 3)
   function bindCapacitorBack() {
     const capApp = global.Capacitor && global.Capacitor.Plugins && global.Capacitor.Plugins.App;
     if (capApp && typeof capApp.addListener === 'function') {
       capApp.addListener('backButton', () => {
         const handled = handleBackAction();
-        if (!handled && typeof capApp.exitApp === 'function') {
-          capApp.exitApp();
-        }
+        if (!handled && typeof capApp.exitApp === 'function') capApp.exitApp();
       });
     }
   }
@@ -380,29 +476,34 @@
     currentTab = tab;
     currentSub = null;
     updateShellNavigation();
+    if (tab === 'finanzas' && finIsConfigured() && !finMovs.length && !finLoading) {
+      finLoad(false);
+    }
   }
 
   function openSub(sub) {
     pushNavHistory();
-    currentTab = 'mas';
+    if (!currentSub) subOriginTab = currentTab;
     currentSub = sub;
     updateShellNavigation();
   }
 
   function updateShellNavigation() {
     const titles = {
-      hoy: 'Kury',
-      tareas: 'Tareas',
+      dashboard: 'Kury',
       itinerario: 'Itinerario',
+      finanzas: 'Finanzas',
       notas: 'Notas',
-      mas: 'Más módulos',
+      mas: 'Más',
     };
     const subTitles = {
-      accesos: 'Accesos directos',
+      tareas: 'Tareas',
+      passwords: 'Contraseñas',
+      accesos: 'Accesos',
       cursos: 'Cursos',
       'curso-detalle': (cursos.carpetas.find(c => c.id === activeCursoId)?.nombre) || 'Curso',
-      entrada: 'Entrada y horas',
-      cuenta: 'Cuenta y Sync',
+      entrada: 'Jornada',
+      cuenta: 'Cuenta',
     };
 
     const activeViewId = currentSub ? `view-sub-${currentSub}` : `view-${currentTab}`;
@@ -410,15 +511,14 @@
       v.classList.toggle('active', v.id === activeViewId);
     });
 
+    const navTab = currentSub ? 'mas' : currentTab;
     document.querySelectorAll('.m-nav-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.tab === currentTab);
+      b.classList.toggle('active', b.dataset.tab === navTab);
     });
 
-    const backBtn = $('hdr-back-btn');
-    const logoBox = $('hdr-logo-box');
     const showBack = currentSub !== null;
-    if (backBtn) backBtn.hidden = !showBack;
-    if (logoBox) logoBox.hidden = showBack;
+    if ($('hdr-back-btn')) $('hdr-back-btn').hidden = !showBack;
+    if ($('hdr-logo-box')) $('hdr-logo-box').hidden = showBack;
     $('hdr-title').textContent = currentSub ? (subTitles[currentSub] || 'Kury') : (titles[currentTab] || 'Kury');
 
     $('m-main').scrollTop = 0;
@@ -451,13 +551,14 @@
     });
   }
 
-  // ── Render general ──────────────────────────────────────────────────────
   function renderActiveViews() {
-    renderHoy();
-    if (currentTab === 'tareas' && !currentSub) renderTareas();
+    renderDashboard();
     if (currentTab === 'itinerario' && !currentSub) renderItinerario();
+    if (currentTab === 'finanzas' && !currentSub) renderFinanzas();
     if (currentTab === 'notas' && !currentSub) renderNotas();
     if (currentTab === 'mas' && !currentSub) renderMasHub();
+    if (currentSub === 'tareas') renderTareas();
+    if (currentSub === 'passwords') renderPasswordsView();
     if (currentSub === 'accesos') renderAccesos();
     if (currentSub === 'cursos') renderCursos();
     if (currentSub === 'curso-detalle') renderCursoDetalle();
@@ -465,7 +566,7 @@
     if (currentSub === 'cuenta') renderCuentaSub();
   }
 
-  // ── TAB 1: HOY ──────────────────────────────────────────────────────────
+  // ── TAB CENTRO: DASHBOARD ───────────────────────────────────────────────
   function saludoActual() {
     const h = new Date().getHours();
     if (h >= 5 && h < 12) return 'Buen día';
@@ -473,15 +574,35 @@
     return 'Buenas noches';
   }
 
-  function renderHoy() {
+  function updateDashClock() {
+    const el = $('dash-clock');
+    if (!el) return;
     const now = new Date();
+    let h = now.getHours();
+    const m = String(now.getMinutes()).padStart(2, '0');
+    const ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    el.textContent = `${h}:${m} ${ap}`;
+  }
+
+  function renderDashboard() {
+    const now = new Date();
+    updateDashClock();
     const nombre = (typeof datos.nombre === 'string' && datos.nombre.trim()) ? `, ${datos.nombre.trim()}` : '';
     $('hoy-greet').textContent = `${saludoActual()}${nombre}`;
 
     const diasSem = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-    $('hoy-date').textContent = `${diasSem[now.getDay()]}, ${now.getDate()} de ${MESES[now.getMonth()]}`;
+    const pendTk = tasks.todo.length + tasks.doing.length;
+    const hoyK = dateKey(now);
+    const acts = itinOrdered(itinActivitiesOf(hoyK));
+    const hechos = new Set(itinerario.checks[hoyK] || []);
+    const pendAct = acts.filter(a => !hechos.has(a.id)).length;
 
-    // Jornada horas
+    const metaParts = [`${diasSem[now.getDay()]}, ${now.getDate()} de ${MESES[now.getMonth()]}`];
+    if (pendTk > 0) metaParts.push(`${pendTk} ${pendTk === 1 ? 'tarea pendiente' : 'tareas pendientes'}`);
+    else if (pendAct > 0) metaParts.push(`${pendAct} ${pendAct === 1 ? 'actividad hoy' : 'actividades hoy'}`);
+    $('hoy-date').textContent = metaParts.join(' · ');
+
     const iniSem = inicioSemana(now);
     const liveSeg = timerCurrentSec();
     let sHoy = enEstado !== 'detenido' ? liveSeg : 0;
@@ -496,24 +617,17 @@
     $('hoy-hrs-sem').textContent = formatHM(sSem);
     syncTimerUI();
 
-    // Itinerario de hoy
-    const hoyK = dateKey(now);
-    const acts = itinOrdered(itinActivitiesOf(hoyK));
-    const hechos = new Set(itinerario.checks[hoyK] || []);
-    const hechasCnt = acts.filter(a => hechos.has(a.id)).length;
-    const pendAct = acts.length - hechasCnt;
+    renderDashFinanzas(now);
 
-    $('hoy-itin-sub').textContent = acts.length
-      ? `${hechasCnt} de ${acts.length} completadas (${Math.round(hechasCnt / acts.length * 100)}%)`
-      : 'Nada programado para hoy';
-
+    const hechasCnt = acts.length - pendAct;
+    $('hoy-itin-sub').textContent = acts.length ? `${hechasCnt}/${acts.length} hoy` : 'Libre hoy';
     const itinBox = $('hoy-itin-list');
     itinBox.innerHTML = '';
     if (!acts.length) {
-      itinBox.innerHTML = '<div style="font-size:12.5px;color:var(--text-3)">Día libre. Tocá «Ver día» para programar actividades.</div>';
+      itinBox.innerHTML = '<div style="font-size:12.5px;color:var(--text-3);padding:4px 0">Nada programado para hoy</div>';
     } else {
       const nowMin = now.getHours() * 60 + now.getMinutes();
-      acts.slice(0, 6).forEach(a => {
+      acts.slice(0, 5).forEach(a => {
         const done = hechos.has(a.id);
         const row = document.createElement('div');
         row.className = 'm-mini-item' + (done ? ' done' : '');
@@ -530,6 +644,7 @@
         const txt = document.createElement('span');
         txt.className = 'm-mini-txt';
         txt.textContent = a.texto;
+        txt.onclick = () => switchTab('itinerario');
 
         row.appendChild(cb);
         row.appendChild(dot);
@@ -540,23 +655,28 @@
           const mIni = timeToMin(a.hora);
           const mFin = a.fin ? timeToMin(a.fin) : null;
           const enCurso = !done && mFin !== null && mIni <= nowMin && nowMin < mFin;
-          b.className = 'm-mini-badge' + (enCurso ? ' now' : '');
-          b.textContent = enCurso ? 'En curso' : a.hora;
+          b.className = 'm-pill-tag' + (enCurso ? ' now' : '');
+          b.textContent = enCurso ? 'Ahora' : a.hora;
           row.appendChild(b);
         }
         itinBox.appendChild(row);
       });
     }
 
-    // Tareas
     const nTodo = tasks.todo.length;
     const nDoing = tasks.doing.length;
     const nDone = tasks.done.length;
-    const pendTk = nTodo + nDoing;
-    $('hoy-tk-sub').textContent = `${pendTk} ${pendTk === 1 ? 'pendiente' : 'pendientes'} · ${nDone} ${nDone === 1 ? 'lista' : 'listas'}`;
+    $('hoy-tk-sub').textContent = `${nDone} ${nDone === 1 ? 'lista' : 'listas'}`;
+    $('hoy-tk-big').textContent = String(pendTk);
+    $('hoy-tk-big-lbl').textContent = pendTk === 1 ? 'pendiente' : 'pendientes';
     $('hoy-bar-todo').style.flex = String(nTodo);
     $('hoy-bar-doing').style.flex = String(nDoing);
     $('hoy-bar-done').style.flex = String(nDone);
+
+    $('hoy-tk-legend').innerHTML = `
+      <span><i class="m-dot" style="--c:#ef4444"></i><b>${nTodo}</b> por hacer</span>
+      <span><i class="m-dot" style="--c:#f59e0b"></i><b>${nDoing}</b> en curso</span>
+      <span><i class="m-dot" style="--c:#22c55e"></i><b>${nDone}</b> listas</span>`;
 
     const ordenPrio = { high: 0, med: 1, low: 2 };
     const prioColors = { high: '#ef4444', med: '#f59e0b', low: '#22c55e' };
@@ -572,9 +692,9 @@
     const tkBox = $('hoy-tk-list');
     tkBox.innerHTML = '';
     if (!candidatas.length) {
-      tkBox.innerHTML = '<div style="font-size:12.5px;color:var(--text-3)">Todo al día: no tenés tareas pendientes.</div>';
+      tkBox.innerHTML = '<div style="font-size:12.5px;color:var(--text-3);padding:4px 0">Sin tareas pendientes</div>';
     } else {
-      candidatas.slice(0, 5).forEach(({ t, col }) => {
+      candidatas.slice(0, 4).forEach(({ t, col }) => {
         const row = document.createElement('div');
         row.className = 'm-mini-item';
         const cb = document.createElement('input');
@@ -598,331 +718,830 @@
         const ven = taskDueBadge(t.due);
         if (ven) {
           const b = document.createElement('span');
-          b.className = 'm-mini-badge ' + ven.cls;
+          b.className = 'm-pill-tag ' + ven.cls;
           b.textContent = ven.txt;
-          row.appendChild(b);
-        } else if (col === 'doing') {
-          const b = document.createElement('span');
-          b.className = 'm-mini-badge';
-          b.textContent = 'En curso';
           row.appendChild(b);
         }
         tkBox.appendChild(row);
       });
     }
 
-    // Línea resumen superior
-    const sumParts = [];
-    if (pendAct > 0) sumParts.push(`${pendAct} ${pendAct === 1 ? 'actividad' : 'actividades'} hoy`);
-    if (pendTk > 0) sumParts.push(`${pendTk} ${pendTk === 1 ? 'tarea pendiente' : 'tareas pendientes'}`);
-    $('hoy-summary').textContent = sumParts.length ? sumParts.join(' · ') : 'Todo al día';
+    renderBotThread();
   }
 
-  // ── TAB 2: TAREAS ───────────────────────────────────────────────────────
-  function taskDueBadge(due) {
-    if (!due) return null;
-    const dif = daysBetween(dateKey(new Date()), due);
-    if (dif < 0) return { txt: dif === -1 ? 'Ayer' : `Hace ${-dif}d`, cls: 'late' };
-    if (dif === 0) return { txt: 'Hoy', cls: 'hoy' };
-    if (dif === 1) return { txt: 'Mañana', cls: 'hoy' };
-    const d = parseKey(due);
-    return { txt: `${d.getDate()} ${MESES[d.getMonth()].slice(0, 3)}`, cls: '' };
-  }
+  function renderDashFinanzas(now) {
+    const ok = finIsConfigured();
+    $('dash-fin-connected').hidden = !ok;
+    $('dash-fin-unconfigured').hidden = ok;
+    if (!ok) return;
 
-  function setTaskCol(c) {
-    taskCol = c;
-    renderTareas();
-  }
-
-  function setTaskFilter(f) {
-    taskFilter = f;
-    renderTareas();
-  }
-
-  function renderTareas() {
-    const segBtns = document.querySelectorAll('#tk-col-seg button');
-    const labels = { todo: 'Por hacer', doing: 'En curso', done: 'Listas' };
-    segBtns.forEach(b => {
-      const c = b.dataset.col;
-      b.classList.toggle('active', c === taskCol);
-      b.textContent = `${labels[c]} (${tasks[c].length})`;
+    const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    let ing = 0, gas = 0;
+    finMovs.forEach(m => {
+      if (String(m.fecha || '').slice(0, 7) !== ym) return;
+      if ((m.moneda || 'ARS') !== 'ARS') return;
+      if ((m.estado || 'Confirmado') !== 'Confirmado') return;
+      if (m.tipo === 'Ingreso') ing += Number(m.monto) || 0;
+      else if (m.tipo === 'Gasto') gas += Number(m.monto) || 0;
     });
+    const bal = ing - gas;
+    const balEl = $('dash-fin-bal');
+    balEl.textContent = formatMoney(bal, 'ARS');
+    balEl.classList.toggle('neg', bal < 0);
+    $('dash-fin-sub').textContent = `Balance de ${MESES[now.getMonth()]}`;
+    $('dash-fin-in').textContent = `↑ ${formatMoney(ing, 'ARS')}`;
+    $('dash-fin-out').textContent = `↓ ${formatMoney(gas, 'ARS')}`;
+  }
 
-    document.querySelectorAll('#tk-filter-chips .m-chip').forEach(b => {
-      b.classList.toggle('active', b.dataset.f === taskFilter);
-    });
+  // ── BOT / ASISTENTE KURY (Bot.gs doPostApp_) ────────────────────────────
+  function focusBotInput() { $('bot-input')?.focus(); }
+  function clearBotChat() { botMessages = []; renderBotThread(); }
 
-    $('tk-clear-done-btn').hidden = !(taskCol === 'done' && tasks.done.length > 0);
+  function setBotBusy(flag, label) {
+    botBusy = !!flag;
+    const orb = $('bot-orb');
+    if (orb) orb.classList.toggle('busy', botBusy);
+    if ($('bot-orb-lbl')) $('bot-orb-lbl').textContent = botBusy ? (label || 'Procesando...') : (micRecording ? 'Grabando audio... tocá el micrófono para enviar' : 'Preguntame lo que quieras');
+    if ($('bot-status-lbl')) $('bot-status-lbl').textContent = botBusy ? (label || 'Procesando...') : '';
+    if ($('bot-send-btn')) $('bot-send-btn').disabled = botBusy;
+  }
 
-    const q = ($('tk-search')?.value || '').trim().toLowerCase();
-    const hoyK = dateKey(new Date());
-    const list = (tasks[taskCol] || []).filter(t => {
-      if (taskFilter === 'high' && t.priority !== 'high') return false;
-      if (taskFilter === 'soon') {
-        if (!t.due || daysBetween(hoyK, t.due) > 3) return false;
+  function renderBotThread() {
+    const hasChat = botMessages.length > 0;
+    $('bot-orb-stage').hidden = hasChat;
+    $('bot-thread-hdr').hidden = !hasChat;
+    const thread = $('bot-thread');
+    thread.hidden = !hasChat;
+    if (!hasChat) return;
+
+    thread.innerHTML = '';
+    botMessages.forEach((m, msgIdx) => {
+      if (m.role === 'user' || m.role === 'bot') {
+        const div = document.createElement('div');
+        div.className = `bot-msg ${m.role}`;
+        div.textContent = m.text;
+        thread.appendChild(div);
+      } else if (m.role === 'drafts' && Array.isArray(m.drafts)) {
+        m.drafts.forEach((dr, dIdx) => {
+          const card = document.createElement('div');
+          card.className = 'bot-draft-card';
+          const dudas = Array.isArray(dr.dudas) ? dr.dudas : [];
+          const hasWarn = dudas.length > 0 || dr.duplicado || !!dr.aviso;
+          const statusTxt = dr._saved
+            ? 'Guardado en Movimientos'
+            : (dr.duplicado ? 'Posible duplicado' : (dudas.length ? `Revisar: ${dudas.join(', ')}` : 'Listo para guardar'));
+
+          card.innerHTML = `
+            <div class="m-row-between">
+              <span class="m-card-title">${esc(dr.descripcion || 'Movimiento detectado')}</span>
+              <span class="m-pill-tag ${dr._saved ? 'now' : (hasWarn ? 'hoy' : '')}">${esc(statusTxt)}</span>
+            </div>
+            <div class="m-row-between">
+              <span class="bot-draft-amt ${dr.tipo === 'Ingreso' ? 'fin-up' : (dr.tipo === 'Gasto' ? 'fin-down' : '')}">
+                ${dr.monto ? formatMoney(dr.monto, dr.moneda) : 'Monto a confirmar'}
+              </span>
+              <span class="m-card-sub">${esc([dr.tipo || 'Tipo?', dr.categoria || 'Sin cat.', dr.fecha || 'Sin fecha'].join(' · '))}</span>
+            </div>
+            ${dr.aviso ? `<div class="m-card-sub" style="color:#fcd34d">${esc(dr.aviso)}</div>` : ''}`;
+
+          if (!dr._saved) {
+            const actions = document.createElement('div');
+            actions.className = 'm-row';
+            actions.style.justifyContent = 'flex-end';
+            actions.style.marginTop = '2px';
+
+            const revBtn = document.createElement('button');
+            revBtn.type = 'button';
+            revBtn.className = 'm-btn m-btn-sm';
+            revBtn.textContent = hasWarn ? 'Revisar y guardar' : 'Editar';
+            revBtn.onclick = () => openFinMovSheet(dr, { draftRef: { msgIdx, dIdx } });
+            actions.appendChild(revBtn);
+
+            if (!hasWarn) {
+              const saveBtn = document.createElement('button');
+              saveBtn.type = 'button';
+              saveBtn.className = 'm-btn m-btn-primary m-btn-sm';
+              saveBtn.textContent = 'Guardar';
+              saveBtn.onclick = () => quickSaveBotDraft(msgIdx, dIdx);
+              actions.appendChild(saveBtn);
+            }
+            card.appendChild(actions);
+          }
+          thread.appendChild(card);
+        });
       }
-      if (q) {
-        const hit = (t.title || '').toLowerCase().includes(q) ||
-          (t.notes || '').toLowerCase().includes(q) ||
-          (t.steps || []).some(s => (s.text || '').toLowerCase().includes(q));
-        if (!hit) return false;
-      }
-      return true;
     });
+    thread.scrollTop = thread.scrollHeight;
+  }
 
-    const cont = $('tk-list');
-    cont.innerHTML = '';
-    if (!list.length) {
-      cont.innerHTML = `<div class="m-empty">${q || taskFilter !== 'all' ? 'No hay tareas con este filtro.' : 'No hay tareas en esta columna.'}</div>`;
+  function buildLocalTodayReply() {
+    const now = new Date();
+    const hoyK = dateKey(now);
+    const acts = itinOrdered(itinActivitiesOf(hoyK));
+    const hechos = new Set(itinerario.checks[hoyK] || []);
+    const lines = [];
+
+    if (acts.length) {
+      lines.push(`Itinerario de hoy (${acts.filter(a => hechos.has(a.id)).length}/${acts.length}):`);
+      acts.forEach(a => {
+        const mark = hechos.has(a.id) ? '[Hecho]' : '[ ]';
+        const hr = a.hora ? (a.fin ? `${a.hora}-${a.fin}` : a.hora) : 'Todo el día';
+        lines.push(`• ${mark} ${hr} · ${a.texto}`);
+      });
+    } else {
+      lines.push('Itinerario: día libre.');
+    }
+
+    const pend = [...tasks.doing, ...tasks.todo];
+    lines.push('');
+    if (pend.length) {
+      lines.push(`Tareas pendientes (${pend.length}):`);
+      pend.slice(0, 6).forEach(t => lines.push(`• ${t.title}${t.due ? ` (vence ${t.due})` : ''}`));
+    } else {
+      lines.push('Tareas: todo al día.');
+    }
+    return lines.join('\n');
+  }
+
+  async function botQuickPrompt(text) {
+    const inp = $('bot-input');
+    if (inp) inp.value = text;
+    await botSendText();
+  }
+
+  async function botSendText() {
+    const inp = $('bot-input');
+    const texto = (inp?.value || '').trim();
+    if (!texto || botBusy) return;
+    inp.value = '';
+
+    botMessages.push({ role: 'user', text: texto });
+    renderBotThread();
+
+    if (/^(que|qué)\s+tengo\s+hoy\??$/i.test(texto)) {
+      botMessages.push({ role: 'bot', text: buildLocalTodayReply() });
+      renderBotThread();
       return;
     }
 
-    const prioNames = { high: 'Alta', med: 'Media', low: 'Baja' };
-    list.forEach(t => {
-      const isDone = taskCol === 'done';
-      const steps = Array.isArray(t.steps) ? t.steps : [];
-      const stepsDone = steps.filter(s => s.done).length;
-      const hasDetail = steps.length > 0 || !!(t.notes && t.notes.trim());
-      const open = !!taskExpanded[t.id];
-
-      const card = document.createElement('div');
-      card.className = 'tk-item' + (isDone ? ' done' : '');
-      card.dataset.prio = t.priority || 'med';
-
-      const top = document.createElement('div');
-      top.className = 'tk-top';
-
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.className = 'm-cb';
-      cb.checked = isDone;
-      cb.onchange = () => toggleTaskDone(taskCol, t.id);
-
-      const title = document.createElement('div');
-      title.className = 'tk-title';
-      title.textContent = t.title;
-      title.onclick = () => {
-        if (hasDetail) { taskExpanded[t.id] = !open; renderTareas(); }
-        else openTaskSheet({ col: taskCol, id: t.id });
-      };
-
-      const editBtn = document.createElement('button');
-      editBtn.type = 'button';
-      editBtn.className = 'm-icon-btn';
-      editBtn.style.width = '30px';
-      editBtn.style.height = '30px';
-      editBtn.textContent = '✎';
-      editBtn.onclick = () => openTaskSheet({ col: taskCol, id: t.id });
-
-      top.appendChild(cb);
-      top.appendChild(title);
-      top.appendChild(editBtn);
-      card.appendChild(top);
-
-      const meta = document.createElement('div');
-      meta.className = 'tk-meta-row';
-      const pBadge = document.createElement('span');
-      pBadge.className = 'm-mini-badge';
-      pBadge.textContent = prioNames[t.priority] || 'Media';
-      meta.appendChild(pBadge);
-
-      const ven = isDone ? null : taskDueBadge(t.due);
-      if (ven) {
-        const dBadge = document.createElement('span');
-        dBadge.className = 'm-mini-badge ' + ven.cls;
-        dBadge.textContent = 'Vence: ' + ven.txt;
-        meta.appendChild(dBadge);
-      }
-
-      if (hasDetail) {
-        const subBtn = document.createElement('button');
-        subBtn.type = 'button';
-        subBtn.className = 'm-mini-badge';
-        subBtn.style.border = '1px solid var(--line-2)';
-        subBtn.textContent = steps.length ? `${open ? '▾' : '▸'} ${stepsDone}/${steps.length}` : `${open ? '▾' : '▸'} Notas`;
-        subBtn.onclick = () => { taskExpanded[t.id] = !open; renderTareas(); };
-        meta.appendChild(subBtn);
-      }
-
-      if (taskCol === 'todo') {
-        const mv = document.createElement('button');
-        mv.type = 'button';
-        mv.className = 'm-mini-badge';
-        mv.style.marginLeft = 'auto';
-        mv.style.border = '1px solid var(--line-2)';
-        mv.textContent = 'En curso →';
-        mv.onclick = () => moveTaskCol('todo', t.id, 'doing');
-        meta.appendChild(mv);
-      } else if (taskCol === 'doing') {
-        const mv = document.createElement('button');
-        mv.type = 'button';
-        mv.className = 'm-mini-badge';
-        mv.style.marginLeft = 'auto';
-        mv.style.border = '1px solid var(--line-2)';
-        mv.textContent = '← Por hacer';
-        mv.onclick = () => moveTaskCol('doing', t.id, 'todo');
-        meta.appendChild(mv);
-      }
-
-      card.appendChild(meta);
-
-      if (hasDetail && open) {
-        const box = document.createElement('div');
-        box.className = 'tk-sub-box';
-        if (t.notes && t.notes.trim()) {
-          const nt = document.createElement('div');
-          nt.className = 'tk-notes-txt';
-          nt.textContent = t.notes;
-          box.appendChild(nt);
-        }
-        steps.forEach(s => {
-          const lbl = document.createElement('label');
-          lbl.className = 'tk-step-lbl' + (s.done ? ' done' : '');
-          const scb = document.createElement('input');
-          scb.type = 'checkbox';
-          scb.className = 'm-cb sm';
-          scb.checked = !!s.done;
-          scb.onchange = () => {
-            s.done = scb.checked;
-            t.updatedAt = nowIso();
-            persistAll();
-          };
-          const sp = document.createElement('span');
-          sp.textContent = s.text;
-          lbl.appendChild(scb);
-          lbl.appendChild(sp);
-          box.appendChild(lbl);
-        });
-        card.appendChild(box);
-      }
-
-      cont.appendChild(card);
-    });
-  }
-
-  function quickAddTask() {
-    const inp = $('tk-quick-inp');
-    const title = (inp?.value || '').trim();
-    if (!title) return;
-    const now = nowIso();
-    tasks[taskCol].unshift({
-      id: genId('tk_'),
-      title,
-      priority: taskFilter === 'high' ? 'high' : 'med',
-      notes: '',
-      steps: [],
-      prevCol: taskCol === 'done' ? 'todo' : taskCol,
-      createdAt: now,
-      updatedAt: now,
-    });
-    inp.value = '';
-    persistAll();
-  }
-
-  function toggleTaskDone(col, id) {
-    const idx = tasks[col].findIndex(t => t.id === id);
-    if (idx < 0) return;
-    const [item] = tasks[col].splice(idx, 1);
-    item.updatedAt = nowIso();
-    if (col === 'done') {
-      const dest = ['todo', 'doing'].includes(item.prevCol) ? item.prevCol : 'todo';
-      tasks[dest].unshift(item);
-    } else {
-      item.prevCol = col;
-      tasks.done.unshift(item);
+    if (!finIsConfigured()) {
+      botMessages.push({ role: 'bot', text: 'Para usar el Bot de finanzas y recibos, configurá tu URL de Apps Script y TOKEN en Finanzas -> engranaje.' });
+      renderBotThread();
+      return;
     }
-    persistAll();
+
+    setBotBusy(true, 'Consultando Bot...');
+    try {
+      const res = await botPostApp({ accion: 'preguntar', texto });
+      handleBotResponse(res);
+    } catch (err) {
+      botMessages.push({ role: 'bot', text: `Error: ${err.message || err}` });
+    } finally {
+      setBotBusy(false);
+      renderBotThread();
+    }
   }
 
-  function moveTaskCol(fromCol, id, toCol) {
-    const idx = tasks[fromCol].findIndex(t => t.id === id);
-    if (idx < 0) return;
-    const [item] = tasks[fromCol].splice(idx, 1);
-    item.updatedAt = nowIso();
-    if (toCol === 'done') item.prevCol = fromCol;
-    tasks[toCol].unshift(item);
-    persistAll();
+  function botPickFile() {
+    if (!finIsConfigured()) {
+      showToast('Configurá primero tu conexión de Apps Script');
+      openFinConfigSheet();
+      return;
+    }
+    const f = $('bot-file-input');
+    if (f) { f.value = ''; f.click(); }
   }
 
-  function clearDoneTasks() {
-    if (!tasks.done.length) return;
-    if (!confirm(`¿Eliminar las ${tasks.done.length} tareas completadas?`)) return;
-    tasks.done = [];
-    persistAll();
+  function compressImageToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Imagen no válida.'));
+        img.onload = () => {
+          const maxDim = 1600;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            const sc = maxDim / Math.max(w, h);
+            w = Math.round(w * sc);
+            h = Math.round(h * sc);
+          }
+          const c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          const dataUrl = c.toDataURL('image/jpeg', 0.84);
+          resolve({ mime: 'image/jpeg', data: dataUrl.split(',')[1] });
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
-  function openTaskSheet(ctx) {
-    editingTask = ctx || null;
-    const t = ctx ? (tasks[ctx.col] || []).find(x => x.id === ctx.id) : null;
-    $('sh-tk-header').textContent = t ? 'Editar tarea' : 'Nueva tarea';
-    $('sh-tk-title').value = t ? t.title : '';
-    $('sh-tk-prio').value = t ? (t.priority || 'med') : 'med';
-    $('sh-tk-col').value = ctx ? ctx.col : taskCol;
-    $('sh-tk-due').value = t?.due || '';
-    $('sh-tk-steps').value = t ? (t.steps || []).map(s => s.text).join('\n') : '';
-    $('sh-tk-notes').value = t?.notes || '';
-    $('sh-tk-del').hidden = !t;
-    openSheet('sheet-task');
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('No se pudo leer el archivo.'));
+      reader.onload = () => {
+        const s = String(reader.result || '');
+        const idx = s.indexOf(',');
+        resolve({ mime: file.type || 'application/pdf', data: idx >= 0 ? s.slice(idx + 1) : s });
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
-  function saveTaskSheet() {
-    const title = $('sh-tk-title').value.trim();
-    if (!title) { $('sh-tk-title').focus(); return; }
-    const priority = $('sh-tk-prio').value;
-    const targetCol = $('sh-tk-col').value;
-    const due = $('sh-tk-due').value;
-    const notesTxt = $('sh-tk-notes').value.trim();
-    const stepLines = $('sh-tk-steps').value.split('\n').map(l => l.trim()).filter(Boolean);
-    const now = nowIso();
+  async function botHandleFile(inputEl) {
+    const file = inputEl?.files?.[0];
+    if (!file) return;
+    if (currentTab !== 'dashboard' || currentSub !== null) switchTab('dashboard');
 
-    if (editingTask) {
-      const { col, id } = editingTask;
-      const idx = tasks[col].findIndex(x => x.id === id);
-      if (idx >= 0) {
-        const t = tasks[col][idx];
-        const oldSteps = [...(t.steps || [])];
-        t.steps = stepLines.map(line => {
-          const k = oldSteps.findIndex(s => s.text === line);
-          return k >= 0 ? oldSteps.splice(k, 1)[0] : { id: genId('tk_'), text: line, done: false };
-        });
-        t.title = title;
-        t.priority = priority;
-        t.notes = notesTxt;
-        t.updatedAt = now;
-        if (due) t.due = due; else delete t.due;
-        if (targetCol !== col) {
-          if (targetCol === 'done') t.prevCol = col;
-          tasks[targetCol].unshift(tasks[col].splice(idx, 1)[0]);
-        }
-      }
+    const extraText = ($('bot-input')?.value || '').trim();
+    if ($('bot-input')) $('bot-input').value = '';
+
+    botMessages.push({ role: 'user', text: `Comprobante: ${file.name}${extraText ? ` — ${extraText}` : ''}` });
+    renderBotThread();
+    setBotBusy(true, 'Leyendo comprobante...');
+
+    try {
+      const isImg = /^image\//i.test(file.type || '');
+      const payloadFile = isImg ? await compressImageToBase64(file) : await fileToBase64(file);
+      const res = await botPostApp({
+        accion: 'comprobante',
+        mime: payloadFile.mime,
+        data: payloadFile.data,
+        texto: extraText,
+      });
+      handleBotResponse(res);
+    } catch (err) {
+      botMessages.push({ role: 'bot', text: `No pude procesar el archivo: ${err.message || err}` });
+    } finally {
+      setBotBusy(false);
+      renderBotThread();
+    }
+  }
+
+  async function botToggleMic() {
+    if (!finIsConfigured()) {
+      showToast('Configurá primero tu conexión de Apps Script');
+      openFinConfigSheet();
+      return;
+    }
+    if (botBusy) return;
+    if (micRecording) { stopMicAndSend(); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('Micrófono no disponible en este entorno');
+      return;
+    }
+
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const AudioCtx = global.AudioContext || global.webkitAudioContext;
+      micCtx = new AudioCtx();
+      micSampleRate = micCtx.sampleRate || 44100;
+      const src = micCtx.createMediaStreamSource(micStream);
+      micNode = micCtx.createScriptProcessor(4096, 1, 1);
+      micChunks = [];
+      micNode.onaudioprocess = e => {
+        if (!micRecording) return;
+        micChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+      };
+      src.connect(micNode);
+      micNode.connect(micCtx.destination);
+      micRecording = true;
+      $('bot-mic-btn')?.classList.add('rec');
+      $('bot-orb')?.classList.add('rec');
+      if ($('bot-orb-lbl')) $('bot-orb-lbl').textContent = 'Grabando audio... tocá de nuevo para enviar';
+      showToast('Grabando audio...');
+    } catch (_) {
+      showToast('Sin permiso de micrófono');
+    }
+  }
+
+  function encodeWav16k(chunks, origRate) {
+    let totalLen = 0;
+    chunks.forEach(c => { totalLen += c.length; });
+    const merged = new Float32Array(totalLen);
+    let offset = 0;
+    chunks.forEach(c => { merged.set(c, offset); offset += c.length; });
+
+    const targetRate = 16000;
+    const ratio = origRate / targetRate;
+    const outLen = Math.max(1, Math.floor(merged.length / ratio));
+    const samples = new Int16Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const s = Math.max(-1, Math.min(1, merged[Math.floor(i * ratio)] || 0));
+      samples[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+
+    const buf = new ArrayBuffer(44 + samples.length * 2);
+    const v = new DataView(buf);
+    const writeStr = (pos, str) => { for (let i = 0; i < str.length; i++) v.setUint8(pos + i, str.charCodeAt(i)); };
+    writeStr(0, 'RIFF');
+    v.setUint32(4, 36 + samples.length * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true);
+    v.setUint16(22, 1, true);
+    v.setUint32(24, targetRate, true);
+    v.setUint32(28, targetRate * 2, true);
+    v.setUint16(32, 2, true);
+    v.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    v.setUint32(40, samples.length * 2, true);
+    for (let i = 0; i < samples.length; i++) v.setInt16(44 + i * 2, samples[i], true);
+
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  }
+
+  async function stopMicAndSend() {
+    micRecording = false;
+    $('bot-mic-btn')?.classList.remove('rec');
+    $('bot-orb')?.classList.remove('rec');
+    try { micNode && micNode.disconnect(); } catch (_) {}
+    try { micStream && micStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+    try { micCtx && micCtx.close(); } catch (_) {}
+    micNode = null; micStream = null; micCtx = null;
+
+    if (!micChunks.length) { setBotBusy(false); return; }
+    const wavB64 = encodeWav16k(micChunks, micSampleRate);
+    micChunks = [];
+
+    botMessages.push({ role: 'user', text: 'Audio enviado al asistente' });
+    renderBotThread();
+    setBotBusy(true, 'Transcribiendo audio...');
+    try {
+      const res = await botPostApp({ accion: 'comprobante', mime: 'audio/wav', data: wavB64, texto: '' });
+      handleBotResponse(res);
+    } catch (err) {
+      botMessages.push({ role: 'bot', text: `Error con el audio: ${err.message || err}` });
+    } finally {
+      setBotBusy(false);
+      renderBotThread();
+    }
+  }
+
+  async function botPostApp(payload) {
+    const body = JSON.stringify(Object.assign({}, payload, { token: finCfg.token }));
+    const resp = await fetch(finCfg.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      redirect: 'follow',
+      body,
+    });
+    const txt = await resp.text();
+    let parsed;
+    try { parsed = JSON.parse(txt); } catch (_) { throw new Error('Respuesta inesperada de Apps Script. Revisá la URL /exec y permisos públicos del despliegue.'); }
+    if (!parsed.ok) throw new Error(parsed.error || 'Error desconocido en Apps Script.');
+    return parsed;
+  }
+
+  function handleBotResponse(res) {
+    if (res.tipo === 'respuesta') {
+      botMessages.push({ role: 'bot', text: res.respuesta || 'Sin respuesta.' });
+    } else if (res.tipo === 'borradores' && Array.isArray(res.borradores) && res.borradores.length) {
+      botMessages.push({ role: 'drafts', drafts: res.borradores });
     } else {
-      tasks[targetCol].unshift({
-        id: genId('tk_'),
-        title,
-        priority,
-        ...(due ? { due } : {}),
-        notes: notesTxt,
-        steps: stepLines.map(text => ({ id: genId('tk_'), text, done: false })),
-        prevCol: targetCol === 'done' ? 'todo' : targetCol,
-        createdAt: now,
-        updatedAt: now,
+      botMessages.push({ role: 'bot', text: 'No se detectaron movimientos ni respuestas.' });
+    }
+  }
+
+  async function quickSaveBotDraft(msgIdx, dIdx) {
+    const dr = botMessages[msgIdx]?.drafts?.[dIdx];
+    if (!dr || dr._saved) return;
+    setBotBusy(true, 'Guardando...');
+    try {
+      const mov = {
+        id: null,
+        fecha: dr.fecha || dateKey(new Date()),
+        tipo: dr.tipo || 'Gasto',
+        descripcion: dr.descripcion || 'Movimiento',
+        categoria: dr.categoria || 'Otros',
+        cuenta: dr.cuenta || 'Mercado Pago',
+        medio: dr.medio || 'Débito',
+        monto: Number(dr.monto),
+        moneda: dr.moneda || 'ARS',
+        estado: 'Confirmado',
+        notas: dr.notas || 'Cargado desde Kury Mobile',
+        destino: dr.destino || '',
+      };
+      await finApiSaveMov(mov);
+      dr._saved = true;
+      showToast('Movimiento guardado en Finanzas');
+    } catch (err) {
+      showToast(`Error: ${err.message || err}`);
+    } finally {
+      setBotBusy(false);
+      renderBotThread();
+    }
+  }
+
+  // ── TAB 2: FINANZAS (Código.gs) ─────────────────────────────────────────
+  function loadFinLocal() {
+    try {
+      const rawCfg = global.localStorage.getItem(FIN_CFG_KEY);
+      if (rawCfg) {
+        const c = JSON.parse(rawCfg);
+        finCfg = { url: String(c.url || '').trim(), token: String(c.token || '').trim() };
+      }
+    } catch (_) {}
+    try {
+      const rawCache = global.localStorage.getItem(FIN_CACHE_KEY);
+      if (rawCache) {
+        const ca = JSON.parse(rawCache);
+        if (Array.isArray(ca.data)) finMovs = ca.data;
+        if (ca.listas) mergeFinListas(ca.listas);
+        finLastFetch = ca.updatedAt || '';
+      }
+    } catch (_) {}
+  }
+
+  function saveFinCache() {
+    try {
+      global.localStorage.setItem(FIN_CACHE_KEY, JSON.stringify({ data: finMovs, listas: finListas, updatedAt: finLastFetch }));
+    } catch (_) {}
+  }
+
+  function mergeFinListas(l) {
+    if (!l || typeof l !== 'object') return;
+    if (Array.isArray(l.categorias) && l.categorias.length) finListas.categorias = l.categorias;
+    if (Array.isArray(l.cuentas) && l.cuentas.length) finListas.cuentas = l.cuentas;
+    if (Array.isArray(l.medios) && l.medios.length) finListas.medios = l.medios;
+    if (Array.isArray(l.estados) && l.estados.length) finListas.estados = l.estados;
+  }
+
+  function finIsConfigured() {
+    return !!(finCfg.url && /^https:\/\//i.test(finCfg.url) && finCfg.token);
+  }
+
+  async function finApiGet(params) {
+    const qs = new URLSearchParams(Object.assign({}, params, { token: finCfg.token }));
+    const sep = finCfg.url.includes('?') ? '&' : '?';
+    const resp = await fetch(finCfg.url + sep + qs.toString(), { method: 'GET', redirect: 'follow' });
+    const txt = await resp.text();
+    let parsed;
+    try { parsed = JSON.parse(txt); } catch (_) { throw new Error('Apps Script devolvió HTML en vez de JSON. Revisá que la URL termine en /exec y tenga acceso "Cualquier persona".'); }
+    if (!parsed.ok) throw new Error(parsed.error || 'Error al consultar Finanzas.');
+    return parsed;
+  }
+
+  async function finLoad(showFeedback) {
+    if (!finIsConfigured() || finLoading) return;
+    finLoading = true;
+    const btn = $('fin-refresh-btn');
+    if (btn) btn.querySelector('svg')?.classList.add('spin');
+    try {
+      const res = await finApiGet({ accion: 'listar' });
+      finMovs = Array.isArray(res.data) ? res.data : [];
+      mergeFinListas(res.listas);
+      finLastFetch = nowIso();
+      saveFinCache();
+      if (showFeedback) showToast(`Finanzas actualizadas (${finMovs.length})`);
+    } catch (err) {
+      if (showFeedback) showToast(err.message || 'Error al actualizar Finanzas');
+    } finally {
+      finLoading = false;
+      if (btn) btn.querySelector('svg')?.classList.remove('spin');
+      renderActiveViews();
+    }
+  }
+
+  async function finApiSaveMov(mov) {
+    const res = await finApiGet({ accion: 'guardar', mov: JSON.stringify(mov) });
+    finMovs = Array.isArray(res.data) ? res.data : finMovs;
+    mergeFinListas(res.listas);
+    finLastFetch = nowIso();
+    saveFinCache();
+    renderActiveViews();
+  }
+
+  async function finApiDeleteMov(id) {
+    const res = await finApiGet({ accion: 'eliminar', id: String(id) });
+    finMovs = Array.isArray(res.data) ? res.data : finMovs.filter(x => x.id !== id);
+    finLastFetch = nowIso();
+    saveFinCache();
+    renderActiveViews();
+  }
+
+  function finMoveMonth(delta) {
+    const d = new Date(finYear, finMonth + delta, 1);
+    finYear = d.getFullYear();
+    finMonth = d.getMonth();
+    renderFinanzas();
+  }
+
+  function setFinFilter(f) { finFilter = f; renderFinanzas(); }
+
+  function renderFinanzas() {
+    const mesCap = MESES[finMonth].charAt(0).toUpperCase() + MESES[finMonth].slice(1);
+    $('fin-month-lbl').textContent = `${mesCap} ${finYear}`;
+
+    const ok = finIsConfigured();
+    $('fin-setup-card').hidden = ok;
+    $('fin-summary-card').hidden = !ok;
+
+    document.querySelectorAll('#fin-filter-chips .m-chip').forEach(b => {
+      b.classList.toggle('active', b.dataset.f === finFilter);
+    });
+
+    if (!ok) { $('fin-list').innerHTML = ''; return; }
+
+    const ym = `${finYear}-${String(finMonth + 1).padStart(2, '0')}`;
+    const mesMovs = finMovs.filter(m => String(m.fecha || '').slice(0, 7) === ym);
+
+    let ing = 0, gas = 0;
+    const catTotals = {};
+    mesMovs.forEach(m => {
+      if ((m.moneda || 'ARS') !== 'ARS' || (m.estado || 'Confirmado') !== 'Confirmado') return;
+      if (m.tipo === 'Ingreso') ing += Number(m.monto) || 0;
+      else if (m.tipo === 'Gasto') {
+        const amt = Number(m.monto) || 0;
+        gas += amt;
+        const c = m.categoria || 'Otros';
+        catTotals[c] = (catTotals[c] || 0) + amt;
+      }
+    });
+
+    const bal = ing - gas;
+    const balEl = $('fin-bal-val');
+    balEl.textContent = formatMoney(bal, 'ARS');
+    balEl.classList.toggle('neg', bal < 0);
+    $('fin-in-val').textContent = formatMoney(ing, 'ARS');
+    $('fin-out-val').textContent = formatMoney(gas, 'ARS');
+    $('fin-sync-state').textContent = finLoading ? 'Actualizando...' : (finLastFetch ? `Act. ${fmtSyncTime(finLastFetch)}` : '');
+
+    const catsBox = $('fin-cats-bar');
+    catsBox.innerHTML = '';
+    const topCats = Object.entries(catTotals).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    if (topCats.length && gas > 0) {
+      topCats.forEach(([cat, amt]) => {
+        const pct = Math.max(4, Math.round((amt / gas) * 100));
+        const row = document.createElement('div');
+        row.className = 'fin-cat-row';
+        row.innerHTML = `<span style="width:94px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(cat)}</span>
+          <div class="fin-cat-track"><i style="width:${pct}%"></i></div>
+          <span style="min-width:68px;text-align:right;font-variant-numeric:tabular-nums">${esc(formatMoney(amt, 'ARS'))}</span>`;
+        catsBox.appendChild(row);
       });
     }
-    editingTask = null;
-    closeSheet('sheet-task');
-    persistAll();
+
+    const q = ($('fin-search')?.value || '').trim().toLowerCase();
+    const filtered = mesMovs.filter(m => {
+      if (finFilter !== 'all' && m.tipo !== finFilter) return false;
+      if (q) {
+        const hay = `${m.descripcion || ''} ${m.categoria || ''} ${m.cuenta || ''} ${m.notas || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    }).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || (Number(b.id) || 0) - (Number(a.id) || 0));
+
+    const listEl = $('fin-list');
+    listEl.innerHTML = '';
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="m-empty">${mesMovs.length ? 'Sin resultados para este filtro.' : 'No hay movimientos registrados este mes.'}</div>`;
+      return;
+    }
+
+    const groups = new Map();
+    filtered.forEach(m => {
+      const k = String(m.fecha || 'Sin fecha');
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(m);
+    });
+
+    groups.forEach((items, fKey) => {
+      const grp = document.createElement('div');
+      grp.className = 'fin-day-grp';
+      const dObj = isValidKey(fKey) ? parseKey(fKey) : null;
+      const lbl = dObj ? `${dObj.getDate()} de ${MESES[dObj.getMonth()]}` : fKey;
+      grp.innerHTML = `<div class="fin-day-lbl">${esc(lbl)}</div>`;
+
+      items.forEach(m => {
+        const row = document.createElement('div');
+        row.className = 'fin-mov-row';
+        const isIn = m.tipo === 'Ingreso';
+        const isOut = m.tipo === 'Gasto';
+        const sign = isIn ? '+' : (isOut ? '-' : '');
+        const amtCls = isIn ? 'fin-up' : (isOut ? 'fin-down' : '');
+        const meta = [m.categoria || 'Sin categoría', m.tipo === 'Transferencia' && m.destino ? `${m.cuenta} -> ${m.destino}` : m.cuenta].filter(Boolean).join(' · ');
+
+        row.innerHTML = `
+          <div class="fin-mov-info">
+            <div class="fin-mov-desc">${esc(m.descripcion || m.categoria || m.tipo)}</div>
+            <div class="fin-mov-meta">${esc(meta)}</div>
+          </div>
+          <div class="fin-mov-amt ${amtCls}">${sign}${esc(formatMoney(m.monto, m.moneda))}</div>`;
+        row.onclick = () => openFinMovSheet(m);
+        grp.appendChild(row);
+      });
+      listEl.appendChild(grp);
+    });
   }
 
-  function deleteTaskFromSheet() {
-    if (!editingTask) return;
-    const { col, id } = editingTask;
-    tasks[col] = tasks[col].filter(t => t.id !== id);
-    editingTask = null;
-    closeSheet('sheet-task');
-    persistAll();
+  function openFinConfigSheet() {
+    $('sh-fc-url').value = finCfg.url || '';
+    $('sh-fc-token').value = finCfg.token || '';
+    $('sh-fc-feedback').textContent = '';
+    $('sh-fc-feedback').className = 'm-feedback';
+    $('sh-fc-clear').hidden = !finIsConfigured();
+    openSheet('sheet-fin-config');
   }
 
-  // ── TAB 3: ITINERARIO ───────────────────────────────────────────────────
+  async function saveFinConfig() {
+    const url = $('sh-fc-url').value.trim();
+    const token = $('sh-fc-token').value.trim();
+    const fb = $('sh-fc-feedback');
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/i.test(url)) {
+      fb.textContent = 'Pegá la URL completa del Web App terminada en /exec.';
+      fb.className = 'm-feedback err';
+      return;
+    }
+    if (!token) {
+      fb.textContent = 'Ingresá el TOKEN configurado en Propiedades del script.';
+      fb.className = 'm-feedback err';
+      return;
+    }
+
+    const btn = $('sh-fc-save-btn');
+    btn.disabled = true;
+    btn.textContent = 'Probando...';
+    fb.textContent = 'Verificando acceso con Google Sheets...';
+    fb.className = 'm-feedback';
+
+    const prev = Object.assign({}, finCfg);
+    finCfg = { url, token };
+    try {
+      const res = await finApiGet({ accion: 'listar' });
+      finMovs = Array.isArray(res.data) ? res.data : [];
+      mergeFinListas(res.listas);
+      finLastFetch = nowIso();
+      global.localStorage.setItem(FIN_CFG_KEY, JSON.stringify(finCfg));
+      saveFinCache();
+      closeSheet('sheet-fin-config');
+      renderActiveViews();
+      showToast(`Finanzas y Bot conectados (${finMovs.length} movs)`);
+    } catch (err) {
+      finCfg = prev;
+      fb.textContent = err.message || 'No se pudo conectar.';
+      fb.className = 'm-feedback err';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Probar y guardar';
+    }
+  }
+
+  async function clearFinConfig() {
+    const ok = await askConfirm('Desconectar Finanzas', 'Se quitarán la URL de Apps Script y el TOKEN guardados en este celular. Tu hoja de Google Sheets no se modifica.', 'Desconectar');
+    if (!ok) return;
+    finCfg = { url: '', token: '' };
+    finMovs = [];
+    finLastFetch = '';
+    try {
+      global.localStorage.removeItem(FIN_CFG_KEY);
+      global.localStorage.removeItem(FIN_CACHE_KEY);
+    } catch (_) {}
+    closeSheet('sheet-fin-config');
+    renderActiveViews();
+    showToast('Finanzas desconectadas');
+  }
+
+  function fillSelect(selId, options, selected) {
+    const sel = $(selId);
+    if (!sel) return;
+    const list = [...options];
+    if (selected && !list.includes(selected)) list.unshift(selected);
+    sel.innerHTML = list.map(v => `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(v)}</option>`).join('');
+  }
+
+  function onFinTipoChange() {
+    $('sh-fm-dest-field').hidden = $('sh-fm-tipo').value !== 'Transferencia';
+  }
+
+  function openFinMovSheet(mov, opts) {
+    if (!finIsConfigured()) { openFinConfigSheet(); return; }
+    const isDraft = !!(opts && opts.draftRef);
+    activeDraftIndex = isDraft ? opts.draftRef : null;
+    editingFinMovId = (!isDraft && mov && mov.id) ? mov.id : null;
+
+    $('sh-fm-header').textContent = isDraft ? 'Confirmar comprobante' : (editingFinMovId ? 'Editar movimiento' : 'Nuevo movimiento');
+    $('sh-fm-tipo').value = (mov && mov.tipo) || 'Gasto';
+    $('sh-fm-fecha').value = (mov && isValidKey(mov.fecha)) ? mov.fecha : dateKey(new Date());
+    $('sh-fm-monto').value = (mov && mov.monto) ? mov.monto : '';
+    $('sh-fm-moneda').value = (mov && mov.moneda) || 'ARS';
+    $('sh-fm-desc').value = (mov && mov.descripcion) || '';
+    $('sh-fm-notas').value = (mov && mov.notas) || '';
+    $('sh-fm-err').hidden = true;
+    $('sh-fm-del').hidden = !editingFinMovId;
+
+    fillSelect('sh-fm-cat', finListas.categorias, (mov && mov.categoria) || 'Otros');
+    fillSelect('sh-fm-cuenta', finListas.cuentas, (mov && mov.cuenta) || 'Mercado Pago');
+    fillSelect('sh-fm-medio', finListas.medios, (mov && mov.medio) || 'Débito');
+    fillSelect('sh-fm-dest', finListas.cuentas, (mov && mov.destino) || finListas.cuentas[1] || 'Banco');
+    onFinTipoChange();
+
+    const warnBox = $('sh-fm-warn');
+    const warnParts = [];
+    if (isDraft && mov.aviso) warnParts.push(mov.aviso);
+    if (isDraft && mov.duplicado) warnParts.push('Ya existe un movimiento similar con igual fecha y monto.');
+    if (isDraft && Array.isArray(mov.dudas) && mov.dudas.length) warnParts.push(`Campos a revisar: ${mov.dudas.join(', ')}.`);
+    warnBox.textContent = warnParts.join(' ');
+    warnBox.hidden = !warnParts.length;
+
+    const candsBox = $('sh-fm-cands');
+    candsBox.innerHTML = '';
+    if (isDraft && Array.isArray(mov.candidatos) && mov.candidatos.length) {
+      candsBox.hidden = false;
+      mov.candidatos.forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'm-chip';
+        b.textContent = formatMoney(c, mov.moneda);
+        b.onclick = () => { $('sh-fm-monto').value = String(c); };
+        candsBox.appendChild(b);
+      });
+    } else {
+      candsBox.hidden = true;
+    }
+
+    openSheet('sheet-fin-mov');
+  }
+
+  async function saveFinMovSheet() {
+    const tipo = $('sh-fm-tipo').value;
+    const fecha = $('sh-fm-fecha').value;
+    const monto = Number($('sh-fm-monto').value);
+    const errEl = $('sh-fm-err');
+
+    if (!isValidKey(fecha) || !(monto > 0)) {
+      errEl.textContent = 'Ingresá una fecha válida y un monto mayor a 0.';
+      errEl.hidden = false;
+      return;
+    }
+
+    const mov = {
+      id: editingFinMovId || null,
+      fecha,
+      tipo,
+      descripcion: $('sh-fm-desc').value.trim() || $('sh-fm-cat').value,
+      categoria: $('sh-fm-cat').value,
+      cuenta: $('sh-fm-cuenta').value,
+      medio: $('sh-fm-medio').value,
+      monto: Math.round(monto * 100) / 100,
+      moneda: $('sh-fm-moneda').value || 'ARS',
+      estado: 'Confirmado',
+      notas: $('sh-fm-notas').value.trim(),
+      destino: tipo === 'Transferencia' ? $('sh-fm-dest').value : '',
+    };
+
+    const btn = $('sh-fm-save-btn');
+    btn.disabled = true;
+    btn.textContent = 'Guardando...';
+    errEl.hidden = true;
+
+    try {
+      await finApiSaveMov(mov);
+      if (activeDraftIndex) {
+        const dr = botMessages[activeDraftIndex.msgIdx]?.drafts?.[activeDraftIndex.dIdx];
+        if (dr) dr._saved = true;
+        renderBotThread();
+      }
+      editingFinMovId = null;
+      activeDraftIndex = null;
+      closeSheet('sheet-fin-mov');
+      showToast('Movimiento guardado');
+    } catch (err) {
+      errEl.textContent = err.message || 'Error al guardar.';
+      errEl.hidden = false;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Guardar';
+    }
+  }
+
+  async function deleteFinMovSheet() {
+    if (!editingFinMovId) return;
+    const ok = await askConfirm('Eliminar movimiento', 'Se borrará esta fila de tu hoja Movimientos en Google Sheets.', 'Eliminar');
+    if (!ok) return;
+    try {
+      await finApiDeleteMov(editingFinMovId);
+      editingFinMovId = null;
+      closeSheet('sheet-fin-mov');
+      showToast('Movimiento eliminado');
+    } catch (err) {
+      $('sh-fm-err').textContent = err.message || 'No se pudo eliminar.';
+      $('sh-fm-err').hidden = false;
+    }
+  }
+
+  // ── TAB 1: ITINERARIO (TIMELINE DESKTOP) ────────────────────────────────
   function itinDateOf(dia, semana) {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
@@ -979,16 +1598,28 @@
     persistAll();
   }
 
-  function itinMoveWeek(delta) {
-    itinSemana += delta;
-    renderItinerario();
+  function itinQuickAddStep(actId, text) {
+    const t = String(text || '').trim();
+    if (!t) return;
+    const it = itinFind(actId);
+    if (!it) return;
+    if (!Array.isArray(it.pasos)) it.pasos = [];
+    it.pasos.push({ id: genId('ps_'), texto: t });
+    itinerario.updatedAt = nowIso();
+    itinExp[actId] = true;
+    persistAll();
   }
 
-  function itinGoToday() {
-    itinSemana = 0;
-    itinDia = (new Date().getDay() + 6) % 7;
-    renderItinerario();
+  function itinDeleteStep(actId, stepId) {
+    const it = itinFind(actId);
+    if (!it || !Array.isArray(it.pasos)) return;
+    it.pasos = it.pasos.filter(p => p.id !== stepId);
+    itinerario.updatedAt = nowIso();
+    persistAll();
   }
+
+  function itinMoveWeek(delta) { itinSemana += delta; renderItinerario(); }
+  function itinGoToday() { itinSemana = 0; itinDia = (new Date().getDay() + 6) % 7; renderItinerario(); }
 
   function renderItinerario() {
     const ini = itinDateOf(0, itinSemana);
@@ -1011,10 +1642,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'itin-day-btn' + (d === itinDia ? ' active' : '') + (kd === hoyK ? ' hoy' : '');
-      btn.innerHTML = `
-        <span>${DIAS_CORTOS[d]}</span>
-        <b>${fd.getDate()}</b>
-        <div class="itin-day-bar"><i style="width:${pct}%"></i></div>`;
+      btn.innerHTML = `<span>${DIAS_CORTOS[d]}</span><b>${fd.getDate()}</b><div class="itin-day-bar"><i style="width:${pct}%"></i></div>`;
       btn.onclick = () => { itinDia = d; renderItinerario(); };
       strip.appendChild(btn);
     }
@@ -1025,7 +1653,7 @@
     const hechos = new Set(itinerario.checks[selKey] || []);
     const doneCnt = acts.filter(a => hechos.has(a.id)).length;
 
-    $('itin-day-title').textContent = DIAS[itinDia] + (selKey === hoyK ? ' (Hoy)' : '');
+    $('itin-day-title').textContent = DIAS[itinDia] + (selKey === hoyK ? ' · Hoy' : '');
     $('itin-day-date').textContent = `${selDate.getDate()} de ${MESES[selDate.getMonth()]} de ${selDate.getFullYear()}`;
     $('itin-day-prog').textContent = `${doneCnt}/${acts.length}`;
     $('itin-day-pct').textContent = acts.length ? `${Math.round(doneCnt / acts.length * 100)}% cumplido` : 'Día libre';
@@ -1033,21 +1661,35 @@
     const listEl = $('itin-list');
     listEl.innerHTML = '';
     if (!acts.length) {
-      listEl.innerHTML = '<div class="m-empty">No hay actividades programadas para este día.</div>';
+      listEl.innerHTML = '<div class="m-empty">Sin actividades para este día.</div>';
       return;
     }
 
     acts.forEach(a => {
       const done = hechos.has(a.id);
-      const hasExtra = (a.pasos && a.pasos.length > 0) || !!(a.notas && a.notas.trim());
+      const pasos = Array.isArray(a.pasos) ? a.pasos : [];
+      const hasExtra = pasos.length > 0 || !!(a.notas && a.notas.trim());
       const open = itinExp[a.id] ?? (hasExtra && !done);
+      const isUnica = !!a.fecha && a.repite === 'no';
+      const repLabel = isUnica ? 'Única' : (a.repite === '2sem' ? 'Quinc.' : (a.repite === 'mes' ? 'Mensual' : 'Semanal'));
+
+      const row = document.createElement('div');
+      row.className = 'itin-tl-row';
+      row.style.setProperty('--c', a.color);
+
+      const tCol = document.createElement('div');
+      tCol.className = 'itin-tl-time';
+      tCol.innerHTML = a.hora ? `<b>${esc(a.hora)}</b>${a.fin ? `<small>${esc(a.fin)}</small>` : ''}` : '<small>Día</small>';
+
+      const axis = document.createElement('div');
+      axis.className = 'itin-tl-axis';
+      axis.innerHTML = '<span class="itin-tl-dot"></span>';
 
       const card = document.createElement('div');
-      card.className = 'itin-act-card' + (done ? ' done' : '');
-      card.style.setProperty('--c', a.color);
+      card.className = 'itin-tl-card' + (done ? ' done' : '');
 
-      const top = document.createElement('div');
-      top.className = 'm-row';
+      const head = document.createElement('div');
+      head.className = 'itin-tl-head';
 
       const cb = document.createElement('input');
       cb.type = 'checkbox';
@@ -1055,64 +1697,105 @@
       cb.checked = done;
       cb.onchange = () => itinToggleCheck(selKey, a.id);
 
-      const info = document.createElement('div');
-      info.style.flex = '1';
-      info.style.minWidth = '0';
-      const timeStr = a.hora ? (a.fin ? `${a.hora} – ${a.fin}` : a.hora) : 'Todo el día';
-      info.innerHTML = `<div class="itin-act-time">${esc(timeStr)}</div><div class="itin-act-title">${esc(a.texto)}</div>`;
-      info.onclick = () => { itinExp[a.id] = !open; renderItinerario(); };
+      const title = document.createElement('div');
+      title.className = 'itin-tl-title';
+      title.textContent = a.texto;
+      title.onclick = () => { itinExp[a.id] = !open; renderItinerario(); };
 
-      top.appendChild(cb);
-      top.appendChild(info);
+      head.appendChild(cb);
+      head.appendChild(title);
 
-      if (a.pasos && a.pasos.length) {
-        const ph = a.pasos.filter(p => hechos.has(p.id)).length;
-        const badge = document.createElement('span');
-        badge.className = 'm-mini-badge';
-        badge.textContent = `${ph}/${a.pasos.length}`;
-        top.appendChild(badge);
+      if (isUnica || a.repite === '2sem' || a.repite === 'mes') {
+        const rb = document.createElement('span');
+        rb.className = 'm-pill-tag';
+        rb.textContent = repLabel;
+        head.appendChild(rb);
+      }
+
+      if (pasos.length) {
+        const ph = pasos.filter(p => hechos.has(p.id)).length;
+        const pb = document.createElement('span');
+        pb.className = 'm-pill-tag';
+        pb.textContent = `${ph}/${pasos.length}`;
+        head.appendChild(pb);
       }
 
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
-      editBtn.className = 'm-icon-btn';
-      editBtn.style.width = '30px';
-      editBtn.style.height = '30px';
-      editBtn.textContent = '✎';
+      editBtn.className = 'm-icon-btn xs';
+      editBtn.innerHTML = SVG.edit;
+      editBtn.setAttribute('aria-label', 'Editar actividad');
       editBtn.onclick = () => openItinSheet({ id: a.id, key: selKey });
-      top.appendChild(editBtn);
+      head.appendChild(editBtn);
 
-      card.appendChild(top);
+      const expBtn = document.createElement('button');
+      expBtn.type = 'button';
+      expBtn.className = 'm-icon-btn xs';
+      expBtn.innerHTML = open ? SVG.chevUp : SVG.chevDown;
+      expBtn.setAttribute('aria-label', 'Desplegar pasos');
+      expBtn.onclick = () => { itinExp[a.id] = !open; renderItinerario(); };
+      head.appendChild(expBtn);
 
-      if (open && hasExtra) {
-        const sub = document.createElement('div');
-        sub.className = 'tk-sub-box';
-        sub.style.marginLeft = '30px';
+      card.appendChild(head);
+
+      if (open) {
+        const body = document.createElement('div');
+        body.className = 'itin-tl-body';
+
         if (a.notas && a.notas.trim()) {
           const nt = document.createElement('div');
           nt.className = 'tk-notes-txt';
           nt.textContent = a.notas;
-          sub.appendChild(nt);
+          body.appendChild(nt);
         }
-        (a.pasos || []).forEach(p => {
+
+        pasos.forEach(p => {
           const pDone = hechos.has(p.id);
-          const lbl = document.createElement('label');
-          lbl.className = 'tk-step-lbl' + (pDone ? ' done' : '');
+          const sRow = document.createElement('div');
+          sRow.className = 'itin-step-row' + (pDone ? ' done' : '');
+
           const pcb = document.createElement('input');
           pcb.type = 'checkbox';
           pcb.className = 'm-cb sm';
           pcb.checked = pDone;
           pcb.onchange = () => itinToggleCheck(selKey, p.id);
+
           const sp = document.createElement('span');
           sp.textContent = p.texto;
-          lbl.appendChild(pcb);
-          lbl.appendChild(sp);
-          sub.appendChild(lbl);
+          sp.onclick = () => itinToggleCheck(selKey, p.id);
+
+          const delS = document.createElement('button');
+          delS.type = 'button';
+          delS.className = 'm-icon-btn xs';
+          delS.innerHTML = SVG.x;
+          delS.setAttribute('aria-label', 'Quitar paso');
+          delS.onclick = () => itinDeleteStep(a.id, p.id);
+
+          sRow.appendChild(pcb);
+          sRow.appendChild(sp);
+          sRow.appendChild(delS);
+          body.appendChild(sRow);
         });
-        card.appendChild(sub);
+
+        const addRow = document.createElement('div');
+        addRow.className = 'inline-add-row';
+        addRow.style.padding = '5px 0';
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.className = 'inline-add-inp';
+        inp.placeholder = 'Agregar un paso y presionar Enter';
+        inp.onkeydown = e => {
+          if (e.key === 'Enter') { e.preventDefault(); itinQuickAddStep(a.id, inp.value); }
+        };
+        addRow.appendChild(inp);
+        body.appendChild(addRow);
+        card.appendChild(body);
       }
 
-      listEl.appendChild(card);
+      row.appendChild(tCol);
+      row.appendChild(axis);
+      row.appendChild(card);
+      listEl.appendChild(row);
     });
   }
 
@@ -1156,7 +1839,6 @@
     $('sh-it-del-choice').hidden = true;
     $('sh-it-del-btn').hidden = !it;
 
-    // Al editar se mantiene su esquema de repetición original igual que en Desktop
     $('sh-it-rep-field').hidden = !!it;
     $('sh-it-days-field').hidden = !!it;
     $('sh-it-date-field').hidden = true;
@@ -1170,10 +1852,7 @@
   }
 
   function _bindItinSwatches() {
-    renderSwatches('sh-it-colors', itinColorSel, c => {
-      itinColorSel = c;
-      _bindItinSwatches();
-    });
+    renderSwatches('sh-it-colors', itinColorSel, c => { itinColorSel = c; _bindItinSwatches(); });
   }
 
   function saveItinSheet() {
@@ -1207,31 +1886,12 @@
       if (rep === 'dias') {
         const refKey = dateKey(itinDateOf(itinDia, itinSemana));
         itinDaysSel.forEach(d => {
-          itinerario.items[d].push({
-            id: genId('it_'),
-            texto, hora, fin, notas, color: itinColorSel,
-            pasos: mkPasos(),
-            desde: refKey,
-            hasta: '',
-            excepciones: [],
-          });
+          itinerario.items[d].push({ id: genId('it_'), texto, hora, fin, notas, color: itinColorSel, pasos: mkPasos(), desde: refKey, hasta: '', excepciones: [] });
         });
       } else {
         const fecha = $('sh-it-fecha').value;
-        if (!isValidKey(fecha)) {
-          errEl.textContent = 'Elegí una fecha válida.';
-          errEl.hidden = false;
-          return;
-        }
-        itinerario.eventos.push({
-          id: genId('ev_'),
-          texto, hora, fin, notas, color: itinColorSel,
-          pasos: mkPasos(),
-          fecha,
-          repite: (rep === '2sem' || rep === 'mes') ? rep : 'no',
-          hasta: '',
-          excepciones: [],
-        });
+        if (!isValidKey(fecha)) { errEl.textContent = 'Elegí una fecha válida.'; errEl.hidden = false; return; }
+        itinerario.eventos.push({ id: genId('ev_'), texto, hora, fin, notas, color: itinColorSel, pasos: mkPasos(), fecha, repite: (rep === '2sem' || rep === 'mes') ? rep : 'no', hasta: '', excepciones: [] });
       }
     }
 
@@ -1245,12 +1905,8 @@
     if (!editingItin) return;
     const it = itinFind(editingItin.id);
     if (!it) return;
-    const esUnica = !!it.fecha && it.repite === 'no';
-    if (esUnica) {
-      confirmDeleteItin('siguientes');
-    } else {
-      $('sh-it-del-choice').hidden = false;
-    }
+    if (!!it.fecha && it.repite === 'no') confirmDeleteItin('siguientes');
+    else $('sh-it-del-choice').hidden = false;
   }
 
   function confirmDeleteItin(modo) {
@@ -1282,18 +1938,18 @@
     persistAll();
   }
 
-  // ── TAB 4: NOTAS + MARKDOWN EDITOR ──────────────────────────────────────
-  function setNoteFilter(f) {
-    noteFilter = f;
-    renderNotas();
-  }
+  // ── TAB 4: NOTAS (BENTO 2 COLUMNAS) ─────────────────────────────────────
+  function setNoteFilter(f) { noteFilter = f; renderNotas(); }
+  function notesSorted() { return [...notes.filter(n => n.pinned), ...notes.filter(n => !n.pinned)]; }
 
-  function notesSorted() {
-    return [...notes.filter(n => n.pinned), ...notes.filter(n => !n.pinned)];
+  function looksLikeCode(body) {
+    const s = String(body || '').trim();
+    if (!s) return false;
+    return s.startsWith('```') || /^(cd |git |py |python|npm |npx |curl |sudo |SELECT |ssh )/i.test(s);
   }
 
   function renderNotas() {
-    document.querySelectorAll('#nt-filter-chips .m-chip').forEach(b => {
+    document.querySelectorAll('#nt-filter-chips button').forEach(b => {
       b.classList.toggle('active', b.dataset.f === noteFilter);
     });
     const q = ($('nt-search')?.value || '').trim().toLowerCase();
@@ -1311,28 +1967,30 @@
     const cont = $('nt-list');
     cont.innerHTML = '';
     if (!list.length) {
-      cont.innerHTML = `<div class="m-empty">${notes.length ? 'Ninguna nota coincide con el filtro.' : 'Todavía no tenés notas. Tocá «+ Nueva».'}</div>`;
+      cont.innerHTML = `<div class="m-empty">${notes.length ? 'Ninguna nota coincide con el filtro.' : 'Todavía no tenés notas.'}</div>`;
       return;
     }
 
     list.forEach(n => {
       const card = document.createElement('div');
-      card.className = 'nt-card';
-      card.style.setProperty('--c', validColor(n.color));
-      const clean = (n.body || '').replace(/```[\s\S]*?```/g, '[código]').replace(/[#*_`>-]/g, ' ').replace(/\s+/g, ' ').trim();
+      card.className = 'nt-card' + (n.pinned ? ' pinned' : '');
+      const rawBody = (n.body || '').trim();
+      const isMono = looksLikeCode(rawBody);
+      const clean = isMono
+        ? rawBody.replace(/^```[^\n]*\n?/, '').replace(/\n?```$/, '').trim()
+        : rawBody.replace(/```[\s\S]*?```/g, '[código]').replace(/[#*_`>-]/g, ' ').replace(/\s+/g, ' ').trim();
       const d = n.updatedAt ? new Date(n.updatedAt) : null;
-      const fTxt = (d && !isNaN(d.getTime()))
-        ? d.toLocaleDateString('es-AR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
-        : '';
+      const fTxt = (d && !isNaN(d.getTime())) ? d.toLocaleDateString('es-AR', { day: '2-digit', month: 'short' }) : '';
 
       card.innerHTML = `
-        <div class="nt-card-title">
-          <span>${esc(n.title || 'Sin título')}</span>
-          ${n.pinned ? '<span title="Fijada">📌</span>' : ''}
+        <div class="nt-card-head">
+          <span class="m-dot" style="--c:${validColor(n.color)}"></span>
+          <span class="nt-card-title">${esc(n.title || 'Sin título')}</span>
+          ${n.pinned ? SVG.pin : ''}
         </div>
-        <div class="nt-card-snip">${esc(clean || 'Nota vacía')}</div>
+        ${clean ? `<div class="nt-card-snip${isMono ? ' mono' : ''}">${esc(clean)}</div>` : ''}
         <div class="nt-card-foot">
-          <span>${n.tag ? `<span class="m-mini-badge">${esc(n.tag)}</span>` : ''}</span>
+          <span>${n.tag ? `<span class="m-pill-tag">${esc(n.tag)}</span>` : ''}</span>
           <span>${esc(fTxt)}</span>
         </div>`;
       card.onclick = () => openNoteEditor(n.id);
@@ -1341,15 +1999,7 @@
   }
 
   function createNote() {
-    const n = {
-      id: genId('nt_'),
-      title: '',
-      body: '',
-      pinned: noteFilter === 'pinned',
-      color: COLORS[notes.length % COLORS.length],
-      tag: '',
-      updatedAt: nowIso(),
-    };
+    const n = { id: genId('nt_'), title: '', body: '', pinned: noteFilter === 'pinned', color: COLORS[notes.length % COLORS.length], tag: '', updatedAt: nowIso() };
     notes.unshift(n);
     persistAll();
     openNoteEditor(n.id, true);
@@ -1364,7 +2014,7 @@
     $('nt-ed-title').value = n.title || '';
     $('nt-ed-tag').value = n.tag || '';
     $('nt-ed-body').value = n.body || '';
-    $('nt-pin-btn').style.opacity = n.pinned ? '1' : '0.45';
+    $('nt-pin-btn').classList.toggle('active', !!n.pinned);
     $('nt-save-lbl').textContent = 'Guardado';
     _bindNoteColors(n.color);
     _applyNoteModeUI();
@@ -1391,7 +2041,7 @@
   }
 
   function onNoteInput() {
-    $('nt-save-lbl').textContent = 'Guardando…';
+    $('nt-save-lbl').textContent = 'Guardando...';
     clearTimeout(noteSaveTimer);
     noteSaveTimer = setTimeout(() => flushNoteSave(), 400);
   }
@@ -1405,20 +2055,13 @@
     const tg = $('nt-ed-tag').value.trim();
     const b = $('nt-ed-body').value;
     if (n.title !== t || n.tag !== tg || n.body !== b) {
-      n.title = t;
-      n.tag = tg;
-      n.body = b;
-      n.updatedAt = nowIso();
+      n.title = t; n.tag = tg; n.body = b; n.updatedAt = nowIso();
       persistAll();
     }
     $('nt-save-lbl').textContent = 'Guardado';
   }
 
-  function setNoteMode(mode) {
-    flushNoteSave();
-    noteMode = mode;
-    _applyNoteModeUI();
-  }
+  function setNoteMode(mode) { flushNoteSave(); noteMode = mode; _applyNoteModeUI(); }
 
   function _applyNoteModeUI() {
     const isEdit = noteMode === 'edit';
@@ -1428,9 +2071,7 @@
     $('nt-ed-body').hidden = !isEdit;
     const prev = $('nt-ed-preview');
     prev.hidden = isEdit;
-    if (!isEdit) {
-      prev.innerHTML = renderMarkdown($('nt-ed-body').value);
-    }
+    if (!isEdit) prev.innerHTML = renderMarkdown($('nt-ed-body').value);
   }
 
   function toggleActiveNotePin() {
@@ -1438,15 +2079,16 @@
     if (!n) return;
     n.pinned = !n.pinned;
     n.updatedAt = nowIso();
-    $('nt-pin-btn').style.opacity = n.pinned ? '1' : '0.45';
+    $('nt-pin-btn').classList.toggle('active', !!n.pinned);
     persistAll();
-    showToast(n.pinned ? 'Nota fijada arriba' : 'Nota desfijada');
+    showToast(n.pinned ? 'Nota fijada' : 'Nota desfijada');
   }
 
-  function deleteActiveNote() {
+  async function deleteActiveNote() {
     const n = notes.find(x => x.id === activeNoteId);
     if (!n) return;
-    if (!confirm(`¿Eliminar la nota «${n.title || 'Sin título'}»?`)) return;
+    const ok = await askConfirm('Eliminar nota', `¿Eliminar «${n.title || 'Sin título'}»?`, 'Eliminar');
+    if (!ok) return;
     if (noteSaveTimer) { clearTimeout(noteSaveTimer); noteSaveTimer = null; }
     notes = notes.filter(x => x.id !== activeNoteId);
     activeNoteId = null;
@@ -1461,8 +2103,7 @@
     const s = ta.selectionStart || 0;
     const e = ta.selectionEnd || 0;
     const sel = ta.value.slice(s, e);
-    let ins = '';
-    let cursorOffset = 0;
+    let ins = '', cursorOffset = 0;
 
     if (kind === 'bold') { ins = `**${sel || 'texto'}**`; cursorOffset = sel ? ins.length : 2; }
     else if (kind === 'italic') { ins = `*${sel || 'texto'}*`; cursorOffset = sel ? ins.length : 1; }
@@ -1486,21 +2127,15 @@
 
   function renderMarkdown(raw) {
     const src = String(raw || '');
-    if (!src.trim()) return '<div style="color:var(--text-3)">Nota vacía. Pasá a Editar para escribir.</div>';
+    if (!src.trim()) return '<div style="color:var(--text-3)">Pasá a Editar para escribir.</div>';
     const lines = src.split('\n');
     const out = [];
-    let inCode = false;
-    let codeBuf = [];
+    let inCode = false, codeBuf = [];
 
     lines.forEach((line, idx) => {
       if (line.trim().startsWith('```')) {
-        if (inCode) {
-          out.push(`<pre><code>${esc(codeBuf.join('\n'))}</code></pre>`);
-          codeBuf = [];
-          inCode = false;
-        } else {
-          inCode = true;
-        }
+        if (inCode) { out.push(`<pre><code>${esc(codeBuf.join('\n'))}</code></pre>`); codeBuf = []; inCode = false; }
+        else { inCode = true; }
         return;
       }
       if (inCode) { codeBuf.push(line); return; }
@@ -1521,9 +2156,7 @@
       if (!line.trim()) { out.push('<div style="height:6px"></div>'); return; }
       out.push(`<p>${inlineMd(line)}</p>`);
     });
-    if (inCode && codeBuf.length) {
-      out.push(`<pre><code>${esc(codeBuf.join('\n'))}</code></pre>`);
-    }
+    if (inCode && codeBuf.length) out.push(`<pre><code>${esc(codeBuf.join('\n'))}</code></pre>`);
     return out.join('');
   }
 
@@ -1537,8 +2170,538 @@
     $('nt-ed-preview').innerHTML = renderMarkdown(ta.value);
   }
 
+  // ── SUBVISTA: TAREAS (LISTA MINIMALISTA) ────────────────────────────────
+  function taskDueBadge(due) {
+    if (!due) return null;
+    const dif = daysBetween(dateKey(new Date()), due);
+    if (dif < 0) return { txt: dif === -1 ? 'Ayer' : `Hace ${-dif}d`, cls: 'late' };
+    if (dif === 0) return { txt: 'Hoy', cls: 'hoy' };
+    if (dif === 1) return { txt: 'Mañana', cls: 'hoy' };
+    const d = parseKey(due);
+    return { txt: `${d.getDate()} ${MESES[d.getMonth()].slice(0, 3)}`, cls: '' };
+  }
+
+  function toggleTaskSearch() {
+    const dr = $('tk-tools-drawer');
+    if (!dr) return;
+    dr.hidden = !dr.hidden;
+    $('tk-search-toggle')?.classList.toggle('active', !dr.hidden);
+    if (!dr.hidden) $('tk-search')?.focus();
+  }
+
+  function setTaskCol(c) { taskCol = c; renderTareas(); }
+  function setTaskFilter(f) { taskFilter = f; renderTareas(); }
+
+  function renderTareas() {
+    const labels = { todo: 'Por hacer', doing: 'En curso', done: 'Listas' };
+    document.querySelectorAll('#tk-col-seg button').forEach(b => {
+      const c = b.dataset.col;
+      b.classList.toggle('active', c === taskCol);
+      b.innerHTML = `${labels[c]} <span class="tab-cnt">${tasks[c].length}</span>`;
+    });
+
+    document.querySelectorAll('#tk-filter-chips .m-chip').forEach(b => {
+      b.classList.toggle('active', b.dataset.f === taskFilter);
+    });
+
+    $('tk-clear-done-btn').hidden = !(taskCol === 'done' && tasks.done.length > 0);
+
+    const q = ($('tk-search')?.value || '').trim().toLowerCase();
+    const hoyK = dateKey(new Date());
+    const list = (tasks[taskCol] || []).filter(t => {
+      if (taskFilter === 'high' && t.priority !== 'high') return false;
+      if (taskFilter === 'soon' && (!t.due || daysBetween(hoyK, t.due) > 3)) return false;
+      if (q) {
+        const hit = (t.title || '').toLowerCase().includes(q) ||
+          (t.notes || '').toLowerCase().includes(q) ||
+          (t.steps || []).some(s => (s.text || '').toLowerCase().includes(q));
+        if (!hit) return false;
+      }
+      return true;
+    });
+
+    const cont = $('tk-list');
+    cont.innerHTML = '';
+    if (!list.length) {
+      cont.innerHTML = `<div class="m-empty" style="margin-top:10px">${q || taskFilter !== 'all' ? 'Sin resultados con este filtro.' : 'Sin tareas en esta lista.'}</div>`;
+      return;
+    }
+
+    const prioColors = { high: '#ef4444', med: '#f59e0b', low: '#22c55e' };
+    list.forEach(t => {
+      const isDone = taskCol === 'done';
+      const steps = Array.isArray(t.steps) ? t.steps : [];
+      const stepsDone = steps.filter(s => s.done).length;
+      const hasDetail = steps.length > 0 || !!(t.notes && t.notes.trim());
+      const open = !!taskExpanded[t.id];
+
+      const row = document.createElement('div');
+      row.className = 'tk-flat-row' + (isDone ? ' done' : '');
+
+      const main = document.createElement('div');
+      main.className = 'tk-flat-main';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'm-cb';
+      cb.checked = isDone;
+      cb.onchange = () => toggleTaskDone(taskCol, t.id);
+
+      const pDot = document.createElement('span');
+      pDot.className = 'm-dot';
+      pDot.style.setProperty('--c', prioColors[t.priority] || '#f59e0b');
+
+      const title = document.createElement('div');
+      title.className = 'tk-flat-title';
+      title.textContent = t.title;
+      title.onclick = () => {
+        if (hasDetail) { taskExpanded[t.id] = !open; renderTareas(); }
+        else openTaskSheet({ col: taskCol, id: t.id });
+      };
+
+      main.appendChild(cb);
+      main.appendChild(pDot);
+      main.appendChild(title);
+
+      if (taskCol === 'todo' || taskCol === 'doing') {
+        const mv = document.createElement('button');
+        mv.type = 'button';
+        mv.className = 'm-icon-btn xs';
+        mv.innerHTML = taskCol === 'todo' ? SVG.arrowRight : SVG.arrowLeft;
+        mv.title = taskCol === 'todo' ? 'Pasar a En curso' : 'Volver a Por hacer';
+        mv.onclick = () => moveTaskCol(taskCol, t.id, taskCol === 'todo' ? 'doing' : 'todo');
+        main.appendChild(mv);
+      }
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'm-icon-btn xs';
+      editBtn.innerHTML = SVG.edit;
+      editBtn.setAttribute('aria-label', 'Editar tarea');
+      editBtn.onclick = () => openTaskSheet({ col: taskCol, id: t.id });
+      main.appendChild(editBtn);
+
+      row.appendChild(main);
+
+      const ven = isDone ? null : taskDueBadge(t.due);
+      if (ven || hasDetail) {
+        const meta = document.createElement('div');
+        meta.className = 'tk-flat-meta';
+        if (ven) {
+          const dBadge = document.createElement('span');
+          dBadge.className = 'm-pill-tag ' + ven.cls;
+          dBadge.textContent = ven.txt;
+          meta.appendChild(dBadge);
+        }
+        if (hasDetail) {
+          const subBtn = document.createElement('button');
+          subBtn.type = 'button';
+          subBtn.className = 'm-pill-tag';
+          subBtn.style.border = '0';
+          subBtn.textContent = steps.length ? `${stepsDone}/${steps.length} pasos` : 'Notas';
+          subBtn.onclick = () => { taskExpanded[t.id] = !open; renderTareas(); };
+          meta.appendChild(subBtn);
+        }
+        row.appendChild(meta);
+      }
+
+      if (hasDetail && open) {
+        const box = document.createElement('div');
+        box.className = 'tk-sub-box';
+        if (t.notes && t.notes.trim()) {
+          const nt = document.createElement('div');
+          nt.className = 'tk-notes-txt';
+          nt.textContent = t.notes;
+          box.appendChild(nt);
+        }
+        steps.forEach(s => {
+          const lbl = document.createElement('label');
+          lbl.className = 'tk-step-lbl' + (s.done ? ' done' : '');
+          const scb = document.createElement('input');
+          scb.type = 'checkbox';
+          scb.className = 'm-cb sm';
+          scb.checked = !!s.done;
+          scb.onchange = () => { s.done = scb.checked; t.updatedAt = nowIso(); persistAll(); };
+          const sp = document.createElement('span');
+          sp.textContent = s.text;
+          lbl.appendChild(scb);
+          lbl.appendChild(sp);
+          box.appendChild(lbl);
+        });
+        row.appendChild(box);
+      }
+
+      cont.appendChild(row);
+    });
+  }
+
+  function quickAddTask() {
+    const inp = $('tk-quick-inp');
+    const title = (inp?.value || '').trim();
+    if (!title) return;
+    const now = nowIso();
+    tasks[taskCol].unshift({
+      id: genId('tk_'), title, priority: taskFilter === 'high' ? 'high' : 'med',
+      notes: '', steps: [], prevCol: taskCol === 'done' ? 'todo' : taskCol, createdAt: now, updatedAt: now,
+    });
+    inp.value = '';
+    persistAll();
+  }
+
+  function toggleTaskDone(col, id) {
+    const idx = tasks[col].findIndex(t => t.id === id);
+    if (idx < 0) return;
+    const [item] = tasks[col].splice(idx, 1);
+    item.updatedAt = nowIso();
+    if (col === 'done') {
+      const dest = ['todo', 'doing'].includes(item.prevCol) ? item.prevCol : 'todo';
+      tasks[dest].unshift(item);
+    } else {
+      item.prevCol = col;
+      tasks.done.unshift(item);
+    }
+    persistAll();
+  }
+
+  function moveTaskCol(fromCol, id, toCol) {
+    const idx = tasks[fromCol].findIndex(t => t.id === id);
+    if (idx < 0) return;
+    const [item] = tasks[fromCol].splice(idx, 1);
+    item.updatedAt = nowIso();
+    if (toCol === 'done') item.prevCol = fromCol;
+    tasks[toCol].unshift(item);
+    persistAll();
+  }
+
+  async function clearDoneTasks() {
+    if (!tasks.done.length) return;
+    const ok = await askConfirm('Limpiar completadas', `¿Eliminar las ${tasks.done.length} tareas completadas?`, 'Eliminar');
+    if (!ok) return;
+    tasks.done = [];
+    persistAll();
+  }
+
+  function openTaskSheet(ctx) {
+    editingTask = ctx || null;
+    const t = ctx ? (tasks[ctx.col] || []).find(x => x.id === ctx.id) : null;
+    $('sh-tk-header').textContent = t ? 'Editar tarea' : 'Nueva tarea';
+    $('sh-tk-title').value = t ? t.title : '';
+    $('sh-tk-prio').value = t ? (t.priority || 'med') : 'med';
+    $('sh-tk-col').value = ctx ? ctx.col : taskCol;
+    $('sh-tk-due').value = t?.due || '';
+    $('sh-tk-steps').value = t ? (t.steps || []).map(s => s.text).join('\n') : '';
+    $('sh-tk-notes').value = t?.notes || '';
+    $('sh-tk-del').hidden = !t;
+    openSheet('sheet-task');
+  }
+
+  function saveTaskSheet() {
+    const title = $('sh-tk-title').value.trim();
+    if (!title) { $('sh-tk-title').focus(); return; }
+    const priority = $('sh-tk-prio').value;
+    const targetCol = $('sh-tk-col').value;
+    const due = $('sh-tk-due').value;
+    const notesTxt = $('sh-tk-notes').value.trim();
+    const stepLines = $('sh-tk-steps').value.split('\n').map(l => l.trim()).filter(Boolean);
+    const now = nowIso();
+
+    if (editingTask) {
+      const { col, id } = editingTask;
+      const idx = tasks[col].findIndex(x => x.id === id);
+      if (idx >= 0) {
+        const t = tasks[col][idx];
+        const oldSteps = [...(t.steps || [])];
+        t.steps = stepLines.map(line => {
+          const k = oldSteps.findIndex(s => s.text === line);
+          return k >= 0 ? oldSteps.splice(k, 1)[0] : { id: genId('tk_'), text: line, done: false };
+        });
+        t.title = title; t.priority = priority; t.notes = notesTxt; t.updatedAt = now;
+        if (due) t.due = due; else delete t.due;
+        if (targetCol !== col) {
+          if (targetCol === 'done') t.prevCol = col;
+          tasks[targetCol].unshift(tasks[col].splice(idx, 1)[0]);
+        }
+      }
+    } else {
+      tasks[targetCol].unshift({
+        id: genId('tk_'), title, priority, ...(due ? { due } : {}), notes: notesTxt,
+        steps: stepLines.map(text => ({ id: genId('tk_'), text, done: false })),
+        prevCol: targetCol === 'done' ? 'todo' : targetCol, createdAt: now, updatedAt: now,
+      });
+    }
+    editingTask = null;
+    closeSheet('sheet-task');
+    persistAll();
+  }
+
+  function deleteTaskFromSheet() {
+    if (!editingTask) return;
+    const { col, id } = editingTask;
+    tasks[col] = tasks[col].filter(t => t.id !== id);
+    editingTask = null;
+    closeSheet('sheet-task');
+    persistAll();
+  }
+
+  // ── SUBVISTA: CONTRASEÑAS (BÓVEDA 100% LOCAL AES-256-GCM) ───────────────
+  function bytesToB64(u8) {
+    let s = '';
+    for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+    return btoa(s);
+  }
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8;
+  }
+
+  function hasVaultRecord() {
+    try { return !!global.localStorage.getItem(VAULT_KEY); } catch (_) { return false; }
+  }
+
+  async function deriveVaultKey(pin, saltBytes) {
+    const enc = new TextEncoder();
+    const keyMat = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' },
+      keyMat,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  async function saveVaultEncrypted(pin, items) {
+    const plain = JSON.stringify({ v: 1, items });
+    if (global.crypto && global.crypto.subtle) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveVaultKey(pin, salt);
+      const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plain));
+      global.localStorage.setItem(VAULT_KEY, JSON.stringify({
+        mode: 'aes-gcm', salt: bytesToB64(salt), iv: bytesToB64(iv), ct: bytesToB64(new Uint8Array(ct)),
+      }));
+    } else {
+      const enc = new TextEncoder().encode(plain);
+      const key = new TextEncoder().encode(pin);
+      const out = new Uint8Array(enc.length);
+      for (let i = 0; i < enc.length; i++) out[i] = enc[i] ^ key[i % key.length];
+      global.localStorage.setItem(VAULT_KEY, JSON.stringify({ mode: 'xor-dev', ct: bytesToB64(out) }));
+    }
+  }
+
+  async function loadVaultDecrypted(pin) {
+    const raw = global.localStorage.getItem(VAULT_KEY);
+    if (!raw) throw new Error('No existe bóveda.');
+    const obj = JSON.parse(raw);
+    if (obj.mode === 'aes-gcm' && global.crypto && global.crypto.subtle) {
+      const key = await deriveVaultKey(pin, b64ToBytes(obj.salt));
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(obj.iv) }, key, b64ToBytes(obj.ct));
+      const parsed = JSON.parse(new TextDecoder().decode(pt));
+      if (!parsed || !Array.isArray(parsed.items)) throw new Error('Clave incorrecta.');
+      return parsed.items;
+    } else if (obj.mode === 'xor-dev') {
+      const enc = b64ToBytes(obj.ct);
+      const key = new TextEncoder().encode(pin);
+      const out = new Uint8Array(enc.length);
+      for (let i = 0; i < enc.length; i++) out[i] = enc[i] ^ key[i % key.length];
+      const parsed = JSON.parse(new TextDecoder().decode(out));
+      if (!parsed || !Array.isArray(parsed.items)) throw new Error('Clave incorrecta.');
+      return parsed.items;
+    }
+    throw new Error('Contexto no compatible.');
+  }
+
+  function renderPasswordsView() {
+    const exists = hasVaultRecord();
+    $('pw-setup-box').hidden = exists;
+    $('pw-lock-box').hidden = !exists || pwUnlocked;
+    $('pw-vault-box').hidden = !exists || !pwUnlocked;
+    if (exists && pwUnlocked) renderPasswords();
+  }
+
+  async function pwSetupVault() {
+    const p1 = $('pw-setup-pin').value;
+    const p2 = $('pw-setup-pin2').value;
+    const err = $('pw-setup-err');
+    if (p1.length < 4) { err.textContent = 'Usá al menos 4 caracteres.'; return; }
+    if (p1 !== p2) { err.textContent = 'Las claves no coinciden.'; return; }
+    err.textContent = '';
+    await saveVaultEncrypted(p1, []);
+    pwPinMem = p1; pwItems = []; pwUnlocked = true;
+    $('pw-setup-pin').value = ''; $('pw-setup-pin2').value = '';
+    renderPasswordsView();
+    showToast('Bóveda local creada');
+  }
+
+  async function pwUnlockVault() {
+    const pin = $('pw-unlock-pin').value;
+    const err = $('pw-unlock-err');
+    if (!pin) return;
+    try {
+      pwItems = await loadVaultDecrypted(pin);
+      pwPinMem = pin; pwUnlocked = true; pwRevealed = {};
+      $('pw-unlock-pin').value = ''; err.textContent = '';
+      renderPasswordsView();
+    } catch (_) {
+      err.textContent = 'PIN o clave incorrecta.';
+    }
+  }
+
+  function pwLockVault() {
+    pwUnlocked = false; pwPinMem = ''; pwItems = []; pwRevealed = {};
+    renderPasswordsView();
+    showToast('Bóveda bloqueada');
+  }
+
+  async function pwResetVaultPrompt() {
+    const ok = await askConfirm('Reiniciar bóveda local', 'Esto borrará todas las contraseñas guardadas en este teléfono para crear un PIN nuevo. Esta acción no se puede deshacer.', 'Borrar y reiniciar');
+    if (!ok) return;
+    try { global.localStorage.removeItem(VAULT_KEY); } catch (_) {}
+    pwLockVault();
+  }
+
+  function renderPasswords() {
+    const q = ($('pw-search')?.value || '').trim().toLowerCase();
+    const list = pwItems.filter(it =>
+      !q || (it.site || '').toLowerCase().includes(q) || (it.user || '').toLowerCase().includes(q) || (it.notes || '').toLowerCase().includes(q)
+    );
+    const cont = $('pw-list');
+    cont.innerHTML = '';
+    if (!list.length) {
+      cont.innerHTML = `<div class="m-empty">${pwItems.length ? 'Sin resultados.' : 'Todavía no guardaste contraseñas locales.'}</div>`;
+      return;
+    }
+
+    list.forEach(it => {
+      const show = !!pwRevealed[it.id];
+      const card = document.createElement('div');
+      card.className = 'pw-item';
+
+      const top = document.createElement('div');
+      top.className = 'm-row-between';
+      top.innerHTML = `<div style="min-width:0"><div class="pw-site">${esc(it.site)}</div>${it.user ? `<div class="pw-user">${esc(it.user)}</div>` : ''}</div>`;
+
+      const topActs = document.createElement('div');
+      topActs.className = 'm-row';
+      topActs.style.gap = '4px';
+
+      if (it.user) {
+        const cu = document.createElement('button');
+        cu.type = 'button'; cu.className = 'm-icon-btn xs'; cu.innerHTML = SVG.user; cu.title = 'Copiar usuario';
+        cu.onclick = () => copyToClipboard(it.user, 'Usuario copiado');
+        topActs.appendChild(cu);
+      }
+
+      const ed = document.createElement('button');
+      ed.type = 'button'; ed.className = 'm-icon-btn xs'; ed.innerHTML = SVG.edit; ed.title = 'Editar';
+      ed.onclick = () => openPwSheet(it.id);
+      topActs.appendChild(ed);
+
+      top.appendChild(topActs);
+      card.appendChild(top);
+
+      const secRow = document.createElement('div');
+      secRow.className = 'pw-secret-row';
+      const val = document.createElement('span');
+      val.className = 'pw-secret-val';
+      val.textContent = show ? it.secret : '••••••••••••';
+
+      const secActs = document.createElement('div');
+      secActs.className = 'm-row';
+      secActs.style.gap = '4px';
+
+      const eye = document.createElement('button');
+      eye.type = 'button'; eye.className = 'm-icon-btn xs'; eye.innerHTML = show ? SVG.eyeOff : SVG.eye; eye.title = show ? 'Ocultar' : 'Ver';
+      eye.onclick = () => { pwRevealed[it.id] = !show; renderPasswords(); };
+
+      const cp = document.createElement('button');
+      cp.type = 'button'; cp.className = 'm-icon-btn xs'; cp.innerHTML = SVG.copy; cp.title = 'Copiar contraseña';
+      cp.onclick = () => copyToClipboard(it.secret, 'Contraseña copiada');
+
+      secActs.appendChild(eye);
+      secActs.appendChild(cp);
+      secRow.appendChild(val);
+      secRow.appendChild(secActs);
+      card.appendChild(secRow);
+
+      if (it.notes) {
+        const nt = document.createElement('div');
+        nt.className = 'm-card-sub';
+        nt.textContent = it.notes;
+        card.appendChild(nt);
+      }
+      cont.appendChild(card);
+    });
+  }
+
+  function openPwSheet(id) {
+    editingPwId = id || null;
+    const it = id ? pwItems.find(x => x.id === id) : null;
+    $('sh-pw-header').textContent = it ? 'Editar credencial' : 'Nueva credencial';
+    $('sh-pw-site').value = it ? it.site : '';
+    $('sh-pw-user').value = it ? it.user : '';
+    $('sh-pw-secret').value = it ? it.secret : '';
+    $('sh-pw-secret').type = 'password';
+    $('sh-pw-notes').value = it ? it.notes : '';
+    $('sh-pw-del').hidden = !it;
+    openSheet('sheet-password');
+  }
+
+  function pwToggleSecretVis() {
+    const inp = $('sh-pw-secret');
+    if (inp) inp.type = inp.type === 'password' ? 'text' : 'password';
+  }
+
+  function pwGenerateRandom() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*';
+    const arr = new Uint32Array(16);
+    crypto.getRandomValues(arr);
+    let out = '';
+    for (let i = 0; i < arr.length; i++) out += chars[arr[i] % chars.length];
+    const inp = $('sh-pw-secret');
+    inp.value = out;
+    inp.type = 'text';
+  }
+
+  async function savePwSheet() {
+    const site = $('sh-pw-site').value.trim();
+    const user = $('sh-pw-user').value.trim();
+    const secret = $('sh-pw-secret').value;
+    const notesTxt = $('sh-pw-notes').value.trim();
+    if (!site || !secret) return;
+
+    if (editingPwId) {
+      const it = pwItems.find(x => x.id === editingPwId);
+      if (it) Object.assign(it, { site, user, secret, notes: notesTxt, updatedAt: nowIso() });
+    } else {
+      pwItems.unshift({ id: genId('pw_'), site, user, secret, notes: notesTxt, updatedAt: nowIso() });
+    }
+    await saveVaultEncrypted(pwPinMem, pwItems);
+    editingPwId = null;
+    closeSheet('sheet-password');
+    renderPasswords();
+    showToast('Credencial guardada localmente');
+  }
+
+  async function deletePwSheet() {
+    if (!editingPwId) return;
+    const ok = await askConfirm('Eliminar credencial', '¿Eliminar esta contraseña de tu bóveda local?', 'Eliminar');
+    if (!ok) return;
+    pwItems = pwItems.filter(x => x.id !== editingPwId);
+    await saveVaultEncrypted(pwPinMem, pwItems);
+    editingPwId = null;
+    closeSheet('sheet-password');
+    renderPasswords();
+  }
+
   // ── TAB 5: HUB MÁS + SUBVISTAS ──────────────────────────────────────────
   function renderMasHub() {
+    const pendTk = tasks.todo.length + tasks.doing.length;
+    if ($('hub-cnt-tareas')) $('hub-cnt-tareas').textContent = `${pendTk} ${pendTk === 1 ? 'pendiente' : 'pendientes'} · ${tasks.done.length} listas`;
+    if ($('hub-cnt-passwords')) $('hub-cnt-passwords').textContent = hasVaultRecord() ? (pwUnlocked ? `${pwItems.length} guardadas · Desbloqueada` : 'Protegida con PIN · Solo local') : 'Sin configurar · Solo local';
+
     const totSc = shortcuts.secciones.reduce((a, s) => a + s.items.length, 0);
     $('hub-cnt-accesos').textContent = `${totSc} ${totSc === 1 ? 'enlace' : 'enlaces'} en ${shortcuts.secciones.length} secciones`;
 
@@ -1552,15 +2715,10 @@
   }
 
   // ── SUBVISTA: ACCESOS DIRECTOS ──────────────────────────────────────────
-  function setScFilter(f) {
-    scFilter = f;
-    renderAccesos();
-  }
+  function setScFilter(f) { scFilter = f; renderAccesos(); }
 
   function renderAccesos() {
-    document.querySelectorAll('#sc-chips-m .m-chip').forEach(b => {
-      b.classList.toggle('active', b.dataset.f === scFilter);
-    });
+    document.querySelectorAll('#sc-chips-m .m-chip').forEach(b => b.classList.toggle('active', b.dataset.f === scFilter));
     const q = ($('sc-search-m')?.value || '').trim().toLowerCase();
     const cont = $('sc-list-m');
     cont.innerHTML = '';
@@ -1574,9 +2732,7 @@
     shortcuts.secciones.forEach(sec => {
       const items = sec.items.filter(it => {
         if (scFilter === 'favs' && !it.fav) return false;
-        if (q) {
-          return it.nombre.toLowerCase().includes(q) || (it.url || '').toLowerCase().includes(q) || sec.nombre.toLowerCase().includes(q);
-        }
+        if (q) return it.nombre.toLowerCase().includes(q) || (it.url || '').toLowerCase().includes(q) || sec.nombre.toLowerCase().includes(q);
         return true;
       });
       if (!items.length && (q || scFilter === 'favs')) return;
@@ -1587,18 +2743,9 @@
 
       const head = document.createElement('div');
       head.className = 'm-row-between';
-      head.innerHTML = `
-        <div class="m-row">
-          <span class="m-dot" style="--c:${validColor(sec.color)}"></span>
-          <b>${esc(sec.nombre)}</b>
-          <span class="m-card-sub">(${items.length})</span>
-        </div>`;
+      head.innerHTML = `<div class="m-row"><span class="m-dot" style="--c:${validColor(sec.color)}"></span><b>${esc(sec.nombre)}</b><span class="m-card-sub">(${items.length})</span></div>`;
       const editSecBtn = document.createElement('button');
-      editSecBtn.type = 'button';
-      editSecBtn.className = 'm-icon-btn';
-      editSecBtn.style.width = '30px';
-      editSecBtn.style.height = '30px';
-      editSecBtn.textContent = '✎';
+      editSecBtn.type = 'button'; editSecBtn.className = 'm-icon-btn xs'; editSecBtn.innerHTML = SVG.edit;
       editSecBtn.onclick = () => openSectionSheet(sec.id);
       head.appendChild(editSecBtn);
       wrap.appendChild(head);
@@ -1617,17 +2764,13 @@
         tile.innerHTML = `
           <div class="sc-ico">${icoHtml}</div>
           <div class="sc-info">
-            <b>${it.fav ? '★ ' : ''}${esc(it.nombre)}</b>
+            <b>${it.fav ? SVG.star : ''}<span>${esc(it.nombre)}</span></b>
             <small>${esc(dom)}</small>
           </div>`;
         tile.onclick = () => openExternalUrl(it.url);
 
         const more = document.createElement('button');
-        more.type = 'button';
-        more.className = 'm-icon-btn';
-        more.style.width = '28px';
-        more.style.height = '28px';
-        more.textContent = '✎';
+        more.type = 'button'; more.className = 'm-icon-btn xs'; more.innerHTML = SVG.edit;
         more.onclick = e => { e.stopPropagation(); openShortcutSheet(sec.id, it.id); };
         tile.appendChild(more);
         grid.appendChild(tile);
@@ -1636,9 +2779,7 @@
       cont.appendChild(wrap);
     });
 
-    if (!shown) {
-      cont.innerHTML = '<div class="m-empty">No se encontraron accesos con este filtro.</div>';
-    }
+    if (!shown) cont.innerHTML = '<div class="m-empty">Sin accesos para este filtro.</div>';
   }
 
   function openShortcutSheet(secId, itemId) {
@@ -1672,14 +2813,7 @@
     const targetSec = shortcuts.secciones.find(s => s.id === targetSecId) || shortcuts.secciones[0];
     if (!targetSec) return;
 
-    const item = {
-      id: editingSc ? editingSc.itemId : genId('sc_'),
-      nombre,
-      url,
-      tipo: emoji ? 'emoji' : 'favicon',
-      emoji,
-      fav,
-    };
+    const item = { id: editingSc ? editingSc.itemId : genId('sc_'), nombre, url, tipo: emoji ? 'emoji' : 'favicon', emoji, fav };
 
     if (editingSc) {
       const oldSec = shortcuts.secciones.find(s => s.id === editingSc.secId);
@@ -1701,10 +2835,7 @@
   function deleteShortcutSheet() {
     if (!editingSc) return;
     const sec = shortcuts.secciones.find(s => s.id === editingSc.secId);
-    if (sec) {
-      sec.items = sec.items.filter(x => x.id !== editingSc.itemId);
-      sec.updatedAt = nowIso();
-    }
+    if (sec) { sec.items = sec.items.filter(x => x.id !== editingSc.itemId); sec.updatedAt = nowIso(); }
     editingSc = null;
     closeSheet('sheet-shortcut');
     persistAll();
@@ -1736,10 +2867,12 @@
     persistAll();
   }
 
-  function deleteSectionSheet() {
+  async function deleteSectionSheet() {
     if (!editingSecId) return;
     const sec = shortcuts.secciones.find(s => s.id === editingSecId);
-    if (!sec || !confirm(`¿Eliminar la sección «${sec.nombre}» y sus enlaces?`)) return;
+    if (!sec) return;
+    const ok = await askConfirm('Eliminar sección', `¿Eliminar «${sec.nombre}» y sus enlaces?`, 'Eliminar');
+    if (!ok) return;
     shortcuts.secciones = shortcuts.secciones.filter(s => s.id !== editingSecId);
     editingSecId = null;
     closeSheet('sheet-section');
@@ -1749,15 +2882,10 @@
   // ── SUBVISTA: CURSOS ────────────────────────────────────────────────────
   function renderCursos() {
     const q = ($('cur-search-m')?.value || '').trim().toLowerCase();
-    const list = cursos.carpetas.filter(c =>
-      !q || c.nombre.toLowerCase().includes(q) || (c.etiqueta || '').toLowerCase().includes(q)
-    );
+    const list = cursos.carpetas.filter(c => !q || c.nombre.toLowerCase().includes(q) || (c.etiqueta || '').toLowerCase().includes(q));
     const cont = $('cur-list-m');
     cont.innerHTML = '';
-    if (!list.length) {
-      cont.innerHTML = '<div class="m-empty">No tenés carpetas de cursos todavía.</div>';
-      return;
-    }
+    if (!list.length) { cont.innerHTML = '<div class="m-empty">No tenés carpetas de cursos todavía.</div>'; return; }
 
     list.forEach(c => {
       const tot = c.videos.length;
@@ -1769,37 +2897,23 @@
       card.style.setProperty('--c', validColor(c.color));
       card.innerHTML = `
         <div class="m-row-between">
-          <div class="m-row">
-            <span class="m-dot" style="--c:${validColor(c.color)}"></span>
-            <b>${esc(c.nombre)}</b>
-          </div>
-          ${c.etiqueta ? `<span class="m-mini-badge">${esc(c.etiqueta)}</span>` : ''}
+          <div class="m-row"><span class="m-dot" style="--c:${validColor(c.color)}"></span><b>${esc(c.nombre)}</b></div>
+          ${c.etiqueta ? `<span class="m-pill-tag">${esc(c.etiqueta)}</span>` : ''}
         </div>
         <div class="cur-prog"><i style="width:${pct}%"></i></div>
         <div class="m-row-between" style="font-size:12px;color:var(--text-3)">
-          <span>${vistos} de ${tot} clases vistas</span>
-          <span>${pct}%</span>
+          <span>${vistos} de ${tot} clases vistas</span><span>${pct}%</span>
         </div>`;
-      card.onclick = () => {
-        activeCursoId = c.id;
-        openSub('curso-detalle');
-      };
+      card.onclick = () => { activeCursoId = c.id; openSub('curso-detalle'); };
       cont.appendChild(card);
     });
   }
 
-  function setCursoVidFilter(f) {
-    cursoVidFilter = f;
-    renderCursoDetalle();
-  }
+  function setCursoVidFilter(f) { cursoVidFilter = f; renderCursoDetalle(); }
 
   function renderCursoDetalle() {
     const c = cursos.carpetas.find(x => x.id === activeCursoId);
-    if (!c) {
-      currentSub = 'cursos';
-      updateShellNavigation();
-      return;
-    }
+    if (!c) { currentSub = 'cursos'; updateShellNavigation(); return; }
     $('hdr-title').textContent = c.nombre;
     const tot = c.videos.length;
     const vistos = c.videos.filter(v => v.visto).length;
@@ -1810,18 +2924,16 @@
     head.innerHTML = `
       <div class="m-row-between">
         <div>
-          <div style="font-size:16px;font-weight:700">${esc(c.nombre)}</div>
+          <div style="font-size:15.5px;font-weight:650">${esc(c.nombre)}</div>
           <div class="m-card-sub">${vistos}/${tot} clases completadas (${pct}%)</div>
         </div>
-        <button type="button" class="m-btn m-btn-sm" id="cur-edit-folder-btn">Editar / Apuntes</button>
+        <button type="button" class="m-icon-btn sm" id="cur-edit-folder-btn" title="Editar curso y apuntes">${SVG.edit}</button>
       </div>
       <div class="cur-prog"><i style="width:${pct}%"></i></div>
       ${c.notas ? `<div style="font-size:12.5px;color:var(--text-2);white-space:pre-wrap;max-height:90px;overflow:hidden">${esc(c.notas)}</div>` : ''}`;
     head.querySelector('#cur-edit-folder-btn').onclick = () => openCursoSheet(c.id);
 
-    document.querySelectorAll('#cur-vid-chips .m-chip').forEach(b => {
-      b.classList.toggle('active', b.dataset.f === cursoVidFilter);
-    });
+    document.querySelectorAll('#cur-vid-chips .m-chip').forEach(b => b.classList.toggle('active', b.dataset.f === cursoVidFilter));
 
     const vids = c.videos.filter(v => {
       if (cursoVidFilter === 'pendientes') return !v.visto;
@@ -1831,10 +2943,7 @@
 
     const listEl = $('cur-vid-list');
     listEl.innerHTML = '';
-    if (!vids.length) {
-      listEl.innerHTML = '<div class="m-empty">No hay clases con este filtro.</div>';
-      return;
-    }
+    if (!vids.length) { listEl.innerHTML = '<div class="m-empty">Sin clases con este filtro.</div>'; return; }
 
     vids.forEach((v, idx) => {
       const row = document.createElement('div');
@@ -1850,20 +2959,16 @@
       mid.style.flex = '1';
       mid.style.minWidth = '0';
       mid.innerHTML = `
-        <div style="font-size:13.5px;font-weight:600;${v.visto ? 'text-decoration:line-through;color:var(--text-3)' : ''}">${esc(v.titulo || `Clase ${idx + 1}`)}</div>
-        <div style="font-size:11.5px;color:var(--text-3);margin-top:2px">${v.notas ? '📝 Con apuntes · ' : ''}Tocá miniatura para YouTube ↗</div>`;
+        <div style="font-size:13.5px;font-weight:550;${v.visto ? 'text-decoration:line-through;color:var(--text-3)' : ''}">${esc(v.titulo || `Clase ${idx + 1}`)}</div>
+        <div class="m-row" style="font-size:11px;color:var(--text-3);margin-top:3px;gap:5px">
+          ${v.notas ? `${SVG.note}<span>Apuntes ·</span>` : ''}
+          <span>YouTube</span>${SVG.external}
+        </div>`;
       mid.onclick = () => openVideoSheet(v.id);
 
       const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.className = 'm-cb';
-      cb.checked = !!v.visto;
-      cb.onchange = () => {
-        v.visto = cb.checked;
-        v.vistoEn = v.visto ? nowIso() : '';
-        c.updatedAt = nowIso();
-        persistAll();
-      };
+      cb.type = 'checkbox'; cb.className = 'm-cb'; cb.checked = !!v.visto;
+      cb.onchange = () => { v.visto = cb.checked; v.vistoEn = v.visto ? nowIso() : ''; c.updatedAt = nowIso(); persistAll(); };
 
       row.appendChild(thumb);
       row.appendChild(mid);
@@ -1894,38 +2999,23 @@
 
     if (editingCursoId) {
       const c = cursos.carpetas.find(x => x.id === editingCursoId);
-      if (c) {
-        c.nombre = nombre;
-        c.etiqueta = etiqueta;
-        c.color = cursoColorSel;
-        c.notas = notas;
-        c.updatedAt = nowIso();
-      }
+      if (c) Object.assign(c, { nombre, etiqueta, color: cursoColorSel, notas, updatedAt: nowIso() });
     } else {
-      cursos.carpetas.push({
-        id: genId('cur_'),
-        nombre,
-        etiqueta,
-        color: cursoColorSel,
-        notas,
-        updatedAt: nowIso(),
-        videos: [],
-      });
+      cursos.carpetas.push({ id: genId('cur_'), nombre, etiqueta, color: cursoColorSel, notas, updatedAt: nowIso(), videos: [] });
     }
     editingCursoId = null;
     closeSheet('sheet-curso');
     persistAll();
   }
 
-  function deleteCursoSheet() {
+  async function deleteCursoSheet() {
     if (!editingCursoId) return;
     const c = cursos.carpetas.find(x => x.id === editingCursoId);
-    if (!c || !confirm(`¿Eliminar el curso «${c.nombre}»?`)) return;
+    if (!c) return;
+    const ok = await askConfirm('Eliminar curso', `¿Eliminar la carpeta «${c.nombre}»?`, 'Eliminar');
+    if (!ok) return;
     cursos.carpetas = cursos.carpetas.filter(x => x.id !== editingCursoId);
-    if (activeCursoId === editingCursoId) {
-      activeCursoId = null;
-      currentSub = 'cursos';
-    }
+    if (activeCursoId === editingCursoId) { activeCursoId = null; currentSub = 'cursos'; }
     editingCursoId = null;
     closeSheet('sheet-curso');
     persistAll();
@@ -1962,29 +3052,11 @@
 
     if (editingVideoId) {
       const v = c.videos.find(x => x.id === editingVideoId);
-      if (v) {
-        v.titulo = titulo || v.titulo;
-        v.notas = notas;
-        c.updatedAt = nowIso();
-      }
+      if (v) { v.titulo = titulo || v.titulo; v.notas = notas; c.updatedAt = nowIso(); }
     } else {
       const yt = extractYtId($('sh-vid-url').value);
-      if (!yt) {
-        $('sh-vid-err').textContent = 'Pegá un link válido de YouTube (watch?v=... o youtu.be/...).';
-        $('sh-vid-err').hidden = false;
-        return;
-      }
-      c.videos.push({
-        id: genId('vid_'),
-        yt,
-        titulo: titulo || `Video ${c.videos.length + 1}`,
-        canal: '',
-        visto: false,
-        vistoEn: '',
-        notas,
-        progresoSeg: 0,
-        duracionSeg: 0,
-      });
+      if (!yt) { $('sh-vid-err').textContent = 'Pegá un link válido de YouTube.'; $('sh-vid-err').hidden = false; return; }
+      c.videos.push({ id: genId('vid_'), yt, titulo: titulo || `Video ${c.videos.length + 1}`, canal: '', visto: false, vistoEn: '', notas, progresoSeg: 0, duracionSeg: 0 });
       c.updatedAt = nowIso();
     }
     editingVideoId = null;
@@ -2002,7 +3074,7 @@
     persistAll();
   }
 
-  // ── SUBVISTA: ENTRADA (CRONÓMETRO SIN DRIFT + HISTORIAL) ────────────────
+  // ── SUBVISTA: ENTRADA ───────────────────────────────────────────────────
   function timerCurrentSec() {
     if (enEstado === 'corriendo' && enStartMs != null) {
       return enBaseSeg + Math.max(0, Math.floor((Date.now() - enStartMs) / 1000));
@@ -2012,17 +3084,8 @@
 
   function saveActiveTimerLocal() {
     try {
-      if (enEstado === 'detenido') {
-        global.localStorage.removeItem(ENTRADA_ACTIVA_KEY);
-      } else {
-        global.localStorage.setItem(ENTRADA_ACTIVA_KEY, JSON.stringify({
-          estado: enEstado,
-          startMs: enStartMs,
-          baseSeg: enBaseSeg,
-          inicioIso: enInicioIso,
-          tareas: enTareasLive,
-        }));
-      }
+      if (enEstado === 'detenido') global.localStorage.removeItem(ENTRADA_ACTIVA_KEY);
+      else global.localStorage.setItem(ENTRADA_ACTIVA_KEY, JSON.stringify({ estado: enEstado, startMs: enStartMs, baseSeg: enBaseSeg, inicioIso: enInicioIso, tareas: enTareasLive }));
     } catch (_) {}
   }
 
@@ -2041,17 +3104,14 @@
     } catch (_) {}
   }
 
-  function startTimerInterval() {
-    clearInterval(enTickTimer);
-    enTickTimer = setInterval(syncTimerUI, 500);
-  }
+  function startTimerInterval() { clearInterval(enTickTimer); enTickTimer = setInterval(syncTimerUI, 500); }
 
   function syncTimerUI() {
     const sec = timerCurrentSec();
     const hms = formatHMS(sec);
     const dotCls = 'm-status-dot' + (enEstado === 'corriendo' ? ' run' : enEstado === 'pausado' ? ' pause' : '');
-    const lbl = enEstado === 'corriendo' ? 'Trabajando ahora' : enEstado === 'pausado' ? 'En pausa' : 'Sin jornada activa';
-    const btnTxt = enEstado === 'corriendo' ? 'Pausar' : enEstado === 'pausado' ? 'Reanudar' : 'Iniciar';
+    const lbl = enEstado === 'corriendo' ? 'Trabajando' : enEstado === 'pausado' ? 'En pausa' : 'Sin jornada activa';
+    const btnTxt = enEstado === 'corriendo' ? 'Pausar' : enEstado === 'pausado' ? 'Reanudar' : 'Iniciar jornada';
 
     if ($('hoy-timer-val')) $('hoy-timer-val').textContent = enEstado === 'detenido' ? '00:00:00' : hms;
     if ($('hoy-timer-dot')) $('hoy-timer-dot').className = dotCls;
@@ -2069,21 +3129,12 @@
 
   function timerToggle() {
     if (enEstado === 'detenido') {
-      enEstado = 'corriendo';
-      enBaseSeg = 0;
-      enStartMs = Date.now();
-      enInicioIso = nowIso();
-      enTareasLive = [];
+      enEstado = 'corriendo'; enBaseSeg = 0; enStartMs = Date.now(); enInicioIso = nowIso(); enTareasLive = [];
       startTimerInterval();
     } else if (enEstado === 'corriendo') {
-      enBaseSeg = timerCurrentSec();
-      enStartMs = null;
-      enEstado = 'pausado';
-      clearInterval(enTickTimer);
+      enBaseSeg = timerCurrentSec(); enStartMs = null; enEstado = 'pausado'; clearInterval(enTickTimer);
     } else {
-      enEstado = 'corriendo';
-      enStartMs = Date.now();
-      startTimerInterval();
+      enEstado = 'corriendo'; enStartMs = Date.now(); startTimerInterval();
     }
     saveActiveTimerLocal();
     syncTimerUI();
@@ -2106,20 +3157,15 @@
     box.innerHTML = '';
     enTareasLive.forEach((t, i) => {
       const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'm-chip';
-      b.textContent = `${t} ✕`;
+      b.type = 'button'; b.className = 'm-chip';
+      b.innerHTML = `<span>${esc(t)}</span><span style="display:inline-flex;width:12px;height:12px">${SVG.x}</span>`;
       b.onclick = () => { enTareasLive.splice(i, 1); saveActiveTimerLocal(); renderLiveChips(); };
       box.appendChild(b);
     });
   }
 
   function timerOpenFinish() {
-    if (enEstado === 'corriendo') {
-      enBaseSeg = timerCurrentSec();
-      enStartMs = null;
-      clearInterval(enTickTimer);
-    }
+    if (enEstado === 'corriendo') { enBaseSeg = timerCurrentSec(); enStartMs = null; clearInterval(enTickTimer); }
     $('sh-en-fin-dur').textContent = formatHMS(enBaseSeg);
     $('sh-en-fin-tareas').value = enTareasLive.join('\n');
     openSheet('sheet-entrada-fin');
@@ -2127,30 +3173,17 @@
 
   function timerCancelFinish() {
     closeSheet('sheet-entrada-fin');
-    if (enEstado === 'corriendo') {
-      enStartMs = Date.now();
-      startTimerInterval();
-    }
+    if (enEstado === 'corriendo') { enStartMs = Date.now(); startTimerInterval(); }
     syncTimerUI();
   }
 
   function timerConfirmFinish() {
     const tareas = $('sh-en-fin-tareas').value.split('\n').map(l => l.trim()).filter(Boolean);
     const now = nowIso();
-    entradas.unshift({
-      id: genId('en_'),
-      fecha: enInicioIso || now,
-      updatedAt: now,
-      duracionSeg: Math.max(1, Math.floor(enBaseSeg)),
-      tareas,
-    });
+    entradas.unshift({ id: genId('en_'), fecha: enInicioIso || now, updatedAt: now, duracionSeg: Math.max(1, Math.floor(enBaseSeg)), tareas });
     entradas.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
 
-    enEstado = 'detenido';
-    enBaseSeg = 0;
-    enStartMs = null;
-    enInicioIso = '';
-    enTareasLive = [];
+    enEstado = 'detenido'; enBaseSeg = 0; enStartMs = null; enInicioIso = ''; enTareasLive = [];
     clearInterval(enTickTimer);
     saveActiveTimerLocal();
     closeSheet('sheet-entrada-fin');
@@ -2176,25 +3209,20 @@
 
     const cont = $('en-hist-list-m');
     cont.innerHTML = '';
-    if (!entradas.length) {
-      cont.innerHTML = '<div class="m-empty">Todavía no registraste sesiones de trabajo.</div>';
-      return;
-    }
+    if (!entradas.length) { cont.innerHTML = '<div class="m-empty">Todavía no registraste sesiones.</div>'; return; }
 
     entradas.slice(0, 40).forEach(e => {
       const f = new Date(e.fecha);
-      const fechaLbl = isNaN(f.getTime())
-        ? e.fecha
-        : f.toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const fechaLbl = isNaN(f.getTime()) ? e.fecha : f.toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
       const card = document.createElement('div');
       card.className = 'm-card';
-      card.style.padding = '12px 14px';
+      card.style.padding = '11px 13px';
       card.innerHTML = `
         <div class="m-row-between">
           <span style="font-size:12.5px;color:var(--text-2)">${esc(fechaLbl)}</span>
           <b style="font-variant-numeric:tabular-nums">${formatHMS(e.duracionSeg)}</b>
         </div>
-        <div style="font-size:13px;color:var(--text-3)">${e.tareas && e.tareas.length ? esc(e.tareas.join(' · ')) : 'Sin tareas detalladas'}</div>`;
+        <div style="font-size:12.5px;color:var(--text-3)">${e.tareas && e.tareas.length ? esc(e.tareas.join(' · ')) : 'Sin tareas detalladas'}</div>`;
       card.onclick = () => openEntradaManualSheet(e.id);
       cont.appendChild(card);
     });
@@ -2223,7 +3251,7 @@
     const mm = Math.max(0, Math.min(59, parseInt($('sh-enm-mins').value, 10) || 0));
     const totalSeg = hh * 3600 + mm * 60;
     if (!fStr || totalSeg <= 0) {
-      $('sh-enm-err').textContent = 'Ingresá una fecha y una duración mayor a 0.';
+      $('sh-enm-err').textContent = 'Ingresá fecha y duración mayor a 0.';
       $('sh-enm-err').hidden = false;
       return;
     }
@@ -2235,9 +3263,7 @@
 
     if (editingEntradaId) {
       const idx = entradas.findIndex(x => x.id === editingEntradaId);
-      if (idx >= 0) {
-        entradas[idx] = Object.assign({}, entradas[idx], { fecha: fechaIso, updatedAt: now, duracionSeg: totalSeg, tareas });
-      }
+      if (idx >= 0) entradas[idx] = Object.assign({}, entradas[idx], { fecha: fechaIso, updatedAt: now, duracionSeg: totalSeg, tareas });
     } else {
       entradas.unshift({ id: genId('en_'), fecha: fechaIso, updatedAt: now, duracionSeg: totalSeg, tareas });
     }
@@ -2255,7 +3281,7 @@
     persistAll();
   }
 
-  // ── SUBVISTA: CUENTA Y SINCRONIZACIÓN (SUPABASE) ────────────────────────
+  // ── SUBVISTA: CUENTA Y CONEXIONES ───────────────────────────────────────
   function fmtSyncTime(iso) {
     if (!iso) return 'Nunca';
     const d = new Date(iso);
@@ -2287,17 +3313,12 @@
     const txt = $('hdr-sync-txt');
 
     if (st.conectado) {
-      if (st.sincronizando) {
-        pill.dataset.estado = 'syncing';
-        txt.textContent = 'Sync…';
-      } else if (st.ultimo_error) {
+      if (st.sincronizando) { pill.dataset.estado = 'syncing'; txt.textContent = 'Sync...'; }
+      else if (st.ultimo_error) {
         const off = /sin conexi[oó]n/i.test(st.ultimo_error);
         pill.dataset.estado = off ? 'warn' : 'err';
         txt.textContent = off ? 'Offline' : 'Error';
-      } else {
-        pill.dataset.estado = 'ok';
-        txt.textContent = 'Conectado';
-      }
+      } else { pill.dataset.estado = 'ok'; txt.textContent = 'Conectado'; }
     } else {
       pill.dataset.estado = 'off';
       txt.textContent = 'Conectar';
@@ -2305,27 +3326,27 @@
 
     if ($('cfg-login-box')) $('cfg-login-box').hidden = !!st.conectado;
     if ($('cfg-conn-box')) $('cfg-conn-box').hidden = !st.conectado;
-    if ($('cfg-supa-url') && !$('cfg-supa-url').value.trim()) {
-      $('cfg-supa-url').value = st.url || KurySyncClient.DEFAULT_SUPABASE_URL;
-    }
-    if ($('cfg-supa-key')) {
-      $('cfg-supa-key').placeholder = st.tiene_anon_key
-        ? 'Ya guardada (dejala vacía para mantenerla)'
-        : 'eyJhbGci... (API Keys → Legacy anon)';
-    }
+    if ($('cfg-supa-url') && !$('cfg-supa-url').value.trim()) $('cfg-supa-url').value = st.url || KurySyncClient.DEFAULT_SUPABASE_URL;
+    if ($('cfg-supa-key')) $('cfg-supa-key').placeholder = st.tiene_anon_key ? 'Ya guardada (dejala vacía para mantenerla)' : 'eyJhbGci... (API Keys -> Legacy anon)';
+
     if (st.conectado) {
       $('cfg-conn-email').textContent = st.email || 'Conectado';
       $('cfg-conn-last').textContent = fmtSyncTime(st.last_sync);
       $('cfg-conn-stats').textContent = fmtStats(st.last_stats);
       $('cfg-btn-sync-now').disabled = !!st.sincronizando;
-      $('hub-cnt-cuenta').textContent = `${st.email} · Conectado`;
+      $('hub-cnt-cuenta').textContent = `${st.email} · ${finIsConfigured() ? 'Finanzas OK' : 'Solo Supabase'}`;
     } else {
-      $('hub-cnt-cuenta').textContent = 'Sin conectar a Supabase';
+      $('hub-cnt-cuenta').textContent = finIsConfigured() ? 'Finanzas OK · Supabase sin conectar' : 'Sin conectar';
     }
   }
 
   function renderCuentaSub() {
     $('cfg-nombre-inp').value = typeof datos.nombre === 'string' ? datos.nombre : '';
+    if ($('cfg-fin-status')) {
+      $('cfg-fin-status').textContent = finIsConfigured()
+        ? `Conectado (${finMovs.length} movimientos en caché)`
+        : 'Sin configurar · Pegá tu URL /exec y TOKEN';
+    }
     KurySyncClient.getStatus().then(paintSyncStatus);
   }
 
@@ -2343,8 +3364,8 @@
 
     const btn = $('cfg-btn-login');
     btn.disabled = true;
-    btn.textContent = 'Conectando…';
-    setSyncFeedback('Iniciando sesión y sincronizando con Supabase…', '');
+    btn.textContent = 'Conectando...';
+    setSyncFeedback('Iniciando sesión y sincronizando con Supabase...', '');
 
     let userEdited = false;
     try { userEdited = global.localStorage.getItem(USER_EDITED_KEY) === '1'; } catch (_) {}
@@ -2359,7 +3380,7 @@
       if (res.datos) hydrateFromObject(res.datos);
       else hydrateFromObject(KurySyncClient.loadLocalDatos() || {});
       renderActiveViews();
-      setSyncFeedback(`Conectado y sincronizado (${fmtStats(res.stats)}).`, 'ok');
+      setSyncFeedback(`Conectado (${fmtStats(res.stats)}).`, 'ok');
       showToast('Sincronizado con Supabase');
     } else {
       setSyncFeedback((res && res.error) || 'No se pudo conectar.', 'err');
@@ -2367,7 +3388,7 @@
   }
 
   async function doSyncNow() {
-    setSyncFeedback('Sincronizando…', '');
+    setSyncFeedback('Sincronizando...', '');
     const res = await KurySyncClient.syncNow();
     if (res && res.ok) {
       if (res.changed && res.datos) {
@@ -2383,7 +3404,8 @@
   }
 
   async function doSyncLogout() {
-    if (!confirm('¿Cerrar sesión de Supabase en este dispositivo?\n\nTus datos descargados quedan guardados localmente.')) return;
+    const ok = await askConfirm('Cerrar sesión', 'Tus datos descargados quedan guardados localmente en el teléfono.', 'Cerrar sesión');
+    if (!ok) return;
     await KurySyncClient.logout();
     setSyncFeedback('Sesión cerrada.', '');
   }
@@ -2399,21 +3421,15 @@
 
   // ── Inicialización ──────────────────────────────────────────────────────
   function init() {
+    loadFinLocal();
+
     const saved = KurySyncClient.loadLocalDatos();
     if (saved) {
       hydrateFromObject(saved);
     } else {
       hydrateFromObject({
         nombre: '',
-        notes: [{
-          id: genId('nt_'),
-          title: 'Bienvenido a Kury Mobile',
-          body: 'Conectá tu cuenta en **Más → Cuenta y sincronización** para traer tus notas, tareas, itinerario, accesos, cursos y entradas desde Supabase.',
-          pinned: false,
-          color: COLORS[0],
-          tag: 'Inicio',
-          updatedAt: nowIso(),
-        }],
+        notes: [],
         tasks: { todo: [], doing: [], done: [] },
         itinerario: { items: [[], [], [], [], [], [], []], eventos: [], checks: {}, inicio: dateKey(new Date()) },
         shortcuts: { secciones: [] },
@@ -2424,20 +3440,17 @@
 
     restoreActiveTimerLocal();
     bindCapacitorBack();
+    setInterval(updateDashClock, 15000);
 
     $('hdr-back-btn').onclick = () => handleBackAction();
     $('hdr-sync-pill').onclick = async () => {
       const st = await KurySyncClient.getStatus();
-      if (!st.conectado) {
-        openSub('cuenta');
-      } else {
-        doSyncNow();
-      }
+      if (!st.conectado) openSub('cuenta');
+      else doSyncNow();
     };
 
     KurySyncClient.onStatusChange(paintSyncStatus);
     KurySyncClient.onRemoteData((newDatos, stats) => {
-      // No pisar el editor si el usuario está tipeando una nota en este instante
       if (!$('nt-screen').hidden && noteSaveTimer !== null) return;
       hydrateFromObject(newDatos);
       renderActiveViews();
@@ -2446,92 +3459,40 @@
 
     updateShellNavigation();
 
-    // Auto-sync al iniciar si ya hay sesión guardada
     KurySyncClient.getStatus().then(st => {
       paintSyncStatus(st);
-      if (st.conectado) {
-        setTimeout(() => KurySyncClient.syncNow(), 500);
-      }
+      if (st.conectado) setTimeout(() => KurySyncClient.syncNow(), 500);
     });
 
-    // Auto-sync al volver la app a primer plano o recuperar red
+    if (finIsConfigured()) {
+      setTimeout(() => finLoad(false), 700);
+    }
+
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && (Date.now() - lastFocusSync > 30000)) {
         lastFocusSync = Date.now();
         KurySyncClient.getStatus().then(st => { if (st.conectado) KurySyncClient.syncNow(); });
+        if (finIsConfigured()) finLoad(false);
       }
     });
     global.addEventListener('online', () => {
       KurySyncClient.getStatus().then(st => { if (st.conectado) KurySyncClient.syncNow(); });
+      if (finIsConfigured()) finLoad(false);
     });
   }
 
   global.App = {
-    switchTab,
-    openSub,
-    openSheet,
-    closeSheet,
-    // Tareas
-    setTaskCol,
-    setTaskFilter,
-    renderTareas,
-    quickAddTask,
-    openTaskSheet,
-    saveTaskSheet,
-    deleteTaskFromSheet,
-    clearDoneTasks,
-    // Itinerario
-    itinMoveWeek,
-    itinGoToday,
-    openItinSheet,
-    onItinRepChange,
-    saveItinSheet,
-    requestDeleteItin,
-    confirmDeleteItin,
-    // Notas
-    setNoteFilter,
-    renderNotas,
-    createNote,
-    closeNoteEditor,
-    setNoteMode,
-    onNoteInput,
-    toggleActiveNotePin,
-    deleteActiveNote,
-    noteFmt,
-    toggleMdLine,
-    // Accesos
-    setScFilter,
-    renderAccesos,
-    openShortcutSheet,
-    saveShortcutSheet,
-    deleteShortcutSheet,
-    openSectionSheet,
-    saveSectionSheet,
-    deleteSectionSheet,
-    // Cursos
-    renderCursos,
-    setCursoVidFilter,
-    openCursoSheet,
-    saveCursoSheet,
-    deleteCursoSheet,
-    openVideoSheet,
-    saveVideoSheet,
-    deleteVideoSheet,
-    // Entrada
-    timerToggle,
-    timerAddLiveTask,
-    timerOpenFinish,
-    timerCancelFinish,
-    timerConfirmFinish,
-    openEntradaManualSheet,
-    saveEntradaManual,
-    deleteEntradaManual,
-    // Cuenta & Sync
-    saveProfileName,
-    doSyncLogin,
-    doSyncNow,
-    doSyncLogout,
-    exportBackupJson,
+    switchTab, openSub, openSheet, closeSheet, resolveConfirm,
+    focusBotInput, clearBotChat, botQuickPrompt, botSendText, botPickFile, botHandleFile, botToggleMic,
+    finMoveMonth, finLoad, setFinFilter, renderFinanzas, openFinConfigSheet, saveFinConfig, clearFinConfig, openFinMovSheet, onFinTipoChange, saveFinMovSheet, deleteFinMovSheet,
+    toggleTaskSearch, setTaskCol, setTaskFilter, renderTareas, quickAddTask, openTaskSheet, saveTaskSheet, deleteTaskFromSheet, clearDoneTasks,
+    itinMoveWeek, itinGoToday, openItinSheet, onItinRepChange, saveItinSheet, requestDeleteItin, confirmDeleteItin,
+    setNoteFilter, renderNotas, createNote, closeNoteEditor, setNoteMode, onNoteInput, toggleActiveNotePin, deleteActiveNote, noteFmt, toggleMdLine,
+    pwSetupVault, pwUnlockVault, pwLockVault, pwResetVaultPrompt, renderPasswords, openPwSheet, pwToggleSecretVis, pwGenerateRandom, savePwSheet, deletePwSheet,
+    setScFilter, renderAccesos, openShortcutSheet, saveShortcutSheet, deleteShortcutSheet, openSectionSheet, saveSectionSheet, deleteSectionSheet,
+    renderCursos, setCursoVidFilter, openCursoSheet, saveCursoSheet, deleteCursoSheet, openVideoSheet, saveVideoSheet, deleteVideoSheet,
+    timerToggle, timerAddLiveTask, timerOpenFinish, timerCancelFinish, timerConfirmFinish, openEntradaManualSheet, saveEntradaManual, deleteEntradaManual,
+    saveProfileName, doSyncLogin, doSyncNow, doSyncLogout, exportBackupJson,
   };
 
   if (document.readyState === 'loading') {
