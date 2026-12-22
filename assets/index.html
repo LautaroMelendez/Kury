@@ -223,7 +223,7 @@
               <div class="db-asist-input">
                 <div class="db-aviso" id="db-aviso" role="status" aria-live="polite"></div>
                 <div class="db-asist-campo">
-                  <input type="text" id="db-asist-input" placeholder="Escribile al asistente… o pegá una captura (Ctrl+V)" autocomplete="off" maxlength="300" aria-label="Mensaje para el asistente"
+                  <input type="text" id="db-asist-input" placeholder="Escribile al asistente… o pegá con Ctrl+V" autocomplete="off" maxlength="4000" aria-label="Mensaje para el asistente"
                     onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();asistenteEnviar();}">
                   <button type="button" class="db-asist-mic" id="db-asist-clip" onclick="asistenteComprobante()" aria-label="Subir comprobante" title="Subir comprobante (foto o PDF)">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>
@@ -239,6 +239,7 @@
 
               <div class="db-asist-sugs">
                 <button type="button" class="db-sug" onclick="asistenteEnviar('¿Qué tengo hoy?')">¿Qué tengo hoy?</button>
+                <button type="button" class="db-sug" onclick="asistenteEnviar('Planificá mi día')">Planificá mi día</button>
                 <button type="button" class="db-sug" onclick="asistenteEnviar('Resumen de gastos')">Resumen de gastos</button>
                 <button type="button" class="db-sug-abrir" onclick="chatAbrir()" aria-label="Abrir la charla" title="Abrir la charla">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
@@ -3090,21 +3091,21 @@
       dbTxt('db-pw-count', passwords.length);
     }
 
-    // ── ASISTENTE (comportamiento mínimo: el cerebro real se conecta más adelante) ──
+    // ── AGENTE KURY v2 TURBO (Multi-módulo + Contexto vivo + Aprobar audio + Baja latencia) ──
     const ASIST_REPOSO = 'Preguntame lo que quieras';
-    let _asistTimer = null;
     let _avisoTimer = null;
+    let ASIST_HISTORIAL = [];      // [{ rol: 'user'|'model', texto }]
+    const ASIST_ACCIONES = {};     // uid -> { act, modo, estado: 'pending'|'applied'|'undone'|'discarded', undoFn, batchId }
+    const ASIST_LOTES = {};        // batchId -> [uid, ...]
+    let _asistEditandoUid = null;
 
     function dbPlural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
 
-    // minúsculas, sin tildes ni signos: "¿Qué tengo hoy?" → "que tengo hoy"
     function dbNormalizar(t) {
       return String(t == null ? '' : t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .replace(/[¿?¡!.,;:]/g, ' ').replace(/\s+/g, ' ').trim();
     }
 
-    // Actividad "actual o próxima" del itinerario de hoy. La usan la card y el asistente.
-    // Misma regla que el panel Itinerario: en curso = sin completar y dentro de [hora, fin); siguiente = la próxima con hora.
     function dbItinFoco() {
       const key = itinKey(new Date());
       const hechos = new Set(itinerario.checks[key] || []);
@@ -3123,99 +3124,564 @@
       return { ...base, tipo: items.length ? 'listo' : 'vacio', item: null };
     }
 
-    // Único punto a reemplazar por el bot real: recibe el texto, devuelve un string.
-    function asistenteResponder(texto) {
+    // Respuestas locales instantáneas (0 ms) para consultas rápidas de estado puro
+    function asistenteResponderLocalRapido(texto) {
       const q = dbNormalizar(texto);
-
-      if (/\bque tengo hoy\b/.test(q)) {
+      if (/^que tengo hoy$/.test(q)) {
         const n = tasks.todo.length + tasks.doing.length;
         const v = tareasVencidas();
-        const partes = [n === 0 ? 'No tenés tareas pendientes.' : 'Tenés ' + dbPlural(n, 'tarea pendiente', 'tareas pendientes') + (v ? ' (' + dbPlural(v, 'vencida', 'vencidas') + ')' : '') + '.'];
+        const partes = [n === 0 ? 'No tenés tareas pendientes.' : 'Tenés **' + dbPlural(n, 'tarea pendiente', 'tareas pendientes') + '**' + (v ? ' (' + dbPlural(v, 'vencida', 'vencidas') + ')' : '') + '.'];
         const f = dbItinFoco();
-        if (f.tipo === 'actual') partes.push('Ahora estás con «' + f.item.texto + '» (hasta las ' + f.item.fin + ').');
-        else if (f.tipo === 'proxima') partes.push('Lo próximo en tu itinerario: «' + f.item.texto + '» a las ' + f.item.hora + '.');
-        else if (f.tipo === 'dia' || f.tipo === 'resto') partes.push('En tu itinerario te queda pendiente «' + f.item.texto + '».');
+        if (f.tipo === 'actual') partes.push('Ahora estás con **' + f.item.texto + '** (hasta las ' + f.item.fin + ').');
+        else if (f.tipo === 'proxima') partes.push('Lo próximo en tu itinerario: **' + f.item.texto + '** a las ' + f.item.hora + '.');
+        else if (f.tipo === 'dia' || f.tipo === 'resto') partes.push('En tu itinerario te queda pendiente **' + f.item.texto + '**.');
         else if (f.tipo === 'listo') partes.push('Ya completaste todo tu itinerario de hoy.');
-        else partes.push('No tenés nada programado en el itinerario.');
+        else partes.push('No tenés actividades programadas para hoy.');
         return partes.join(' ');
       }
-
-      if (/^(resumen de gastos|resumen|gastos|mis gastos)$/.test(q)) {   // el resto de las preguntas de plata va al script
-        if (!FIN.cargado) return 'Todavía no tengo tus finanzas cargadas. Probá de nuevo en un momento o abrí la pestaña Finanzas.';
+      if (/^(resumen de gastos|resumen|mis gastos)$/.test(q) && FIN.cargado) {
         const t = finTotales();
         const mes = FIN_MESES[Number(FIN.mes.slice(5, 7)) - 1].toLowerCase();
-        return 'En ' + mes + ' tu balance es de ' + finFmt(t.ing - t.gas, FIN.moneda) +
-          ': ingresos por ' + finFmt(t.ing, FIN.moneda) + ' y gastos por ' + finFmt(t.gas, FIN.moneda) + '.';
+        return 'En **' + mes + '** tu balance es de **' + finFmt(t.ing - t.gas, FIN.moneda) +
+          '** (ingresos: ' + finFmt(t.ing, FIN.moneda) + ' · gastos: ' + finFmt(t.gas, FIN.moneda) + ').';
       }
-
-      // «crear tarea comprar pan» → la agrega a Por hacer (con el texto tal cual lo escribiste)
-      const mt = String(texto).match(/^\s*(?:crear|crea|nueva|agregar|agrega|anotar|anota)\s+tarea\s*[:\-]?\s+(.+)$/i);
-      if (mt) {
-        const titulo = mt[1].trim().slice(0, 120);
-        tasks.todo.push({ id: taskNuevoId(), title: titulo.charAt(0).toUpperCase() + titulo.slice(1), priority: 'med', notes: '', steps: [], prevCol: 'todo', createdAt: new Date().toISOString() });
-        guardarTodo();
-        renderTasks();
-        renderDashboard();
-        return 'Listo, agregué «' + tasks.todo[tasks.todo.length - 1].title + '» a Por hacer.';
-      }
-
-      if (/\bmis tareas\b|\btareas pendientes\b|\bque tareas\b|^tareas$/.test(q)) {
+      if (/^(mis tareas|tareas pendientes|que tareas)$/.test(q)) {
         const pend = [...tasks.doing, ...tasks.todo];
         if (!pend.length) return 'No tenés tareas pendientes.';
         const hoy = itinKey(new Date());
-        const lineas = pend.slice(0, 5).map(t => '• ' + t.title + (t.due && t.due < hoy ? ' (vencida)' : t.due === hoy ? ' (vence hoy)' : ''));
-        return 'Tenés ' + dbPlural(pend.length, 'tarea pendiente', 'tareas pendientes') + ':\n' + lineas.join('\n') + (pend.length > 5 ? '\n…y ' + (pend.length - 5) + ' más.' : '');
+        const lineas = pend.slice(0, 6).map(t => '- ' + t.title + (t.due && t.due < hoy ? ' *(vencida)*' : t.due === hoy ? ' *(vence hoy)*' : ''));
+        return 'Tenés **' + dbPlural(pend.length, 'tarea pendiente', 'tareas pendientes') + '**:\n' + lineas.join('\n') + (pend.length > 6 ? '\n- …y ' + (pend.length - 6) + ' más.' : '');
       }
-
-      if (/\bracha\b/.test(q)) {
+      if (/^racha$/.test(q)) {
         const r = itinRacha();
-        return r ? (r === 1 ? 'Llevás 1 día' : 'Llevás ' + r + ' días seguidos') + ' con el 80 % o más de tu itinerario cumplido.' : 'Todavía no tenés una racha activa. Se arma con días seguidos cumpliendo el 80 % del itinerario.';
+        return r ? (r === 1 ? 'Llevás **1 día**' : 'Llevás **' + r + ' días seguidos**') + ' con 80 % o más del itinerario cumplido.' : 'Todavía no tenés una racha activa.';
       }
-
-      if (/\bcumplimiento\b|\bcomo voy\b/.test(q)) {
-        const sem = itinMetricas('semana'), prev = itinPctAnterior('semana');
-        if (sem.pct === null) return 'Todavía no hay actividades en esta semana para medir.';
-        let t = 'Esta semana cumpliste ' + sem.hechas + ' de ' + sem.plan + ' actividades (' + sem.pct + ' %).';
-        if (prev !== null) t += ' La semana pasada fue ' + prev + ' %.';
-        return t;
-      }
-
-      if (/\bcrear tarea\b|\bnueva tarea\b/.test(q)) {
-        irA('tareas');
-        return 'Listo, te llevé a Tareas. Tocá «Nueva tarea» para crearla.';
-      }
-
-      if (/\bhola\b|\bbuen dia\b|\bbuenos dias\b|\bbuenas\b/.test(q)) {
-        return saludoActual() + ', ' + dbNombre() + '. ¿En qué te ayudo?';
-      }
-
-      return null;   // no lo sé resolver acá: lo pregunta al script (mismo cerebro que el bot de Telegram)
+      return null;
     }
 
-    // Comprobantes en el asistente: con el 📎 (foto o PDF) o pegando una captura con Ctrl+V.
-    function asistenteLeerComprobante(promesa, estadoTxt) {
-      const listo = t => { asistenteMostrar(t); asistenteEstado('respondiendo'); };
-      asistenteEstado('pensando');
-      dbTxt('db-asist-estado', estadoTxt || 'Leyendo el comprobante…');
-      chatPendiente(estadoTxt || 'Leyendo el comprobante…');
-      promesa.then(r => {
-        if (!r) return asistenteEstado('reposo');   // cancelaste el diálogo
-        if (!r.ok) return listo(r.error || 'No pude leer el comprobante.');
-        if (r.tipo === 'borradores') {
-          finAbrirBorradores(r.borradores);
-          const n = r.borradores.length;
-          return listo(n > 1 ? 'Encontré ' + n + ' movimientos. Revisalos uno por uno y tocá Guardar.' : 'Listo, lo leí. Revisalo en el formulario y tocá Guardar.');
+    // Snapshot liviano del workspace vivo (JAMÁS incluye passwords)
+    function asistArmarContexto() {
+      const ahora = new Date();
+      const iniSem = inicioSemana(ahora);
+      const actSeg = entradaEstado !== 'detenido' ? entradaSegActuales() : 0;
+      let segHoy = actSeg, segSem = actSeg;
+      entradas.forEach(e => {
+        const f = new Date(e.fecha);
+        if (isNaN(f.getTime())) return;
+        if (esMismoDia(e.fecha, ahora)) segHoy += e.duracionSeg || 0;
+        if (f >= iniSem) segSem += e.duracionSeg || 0;
+      });
+
+      const mapTask = t => ({
+        id: t.id,
+        titulo: t.title,
+        prioridad: t.priority || 'med',
+        vence: t.due || '',
+        pasos: Array.isArray(t.steps) && t.steps.length ? `${t.steps.filter(s => s.done).length}/${t.steps.length}` : '',
+        notas: (t.notes || '').slice(0, 90)
+      });
+
+      const diasSem = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+      const itinProx = [];
+      for (let d = 0; d < 7; d++) {
+        const fd = new Date(ahora);
+        fd.setHours(0, 0, 0, 0);
+        fd.setDate(fd.getDate() + d);
+        const k = itinKey(fd);
+        const hechos = new Set(itinerario.checks[k] || []);
+        const acts = itinOrdenar(itinActividadesDe(k)).slice(0, 12).map(a => ({
+          id: a.id, texto: a.texto, hora: a.hora || '', fin: a.fin || '',
+          hecha: hechos.has(a.id), pasos: (a.pasos || []).slice(0, 6).map(p => p.texto)
+        }));
+        itinProx.push({ fecha: k, dia: diasSem[fd.getDay()], actividades: acts });
+      }
+
+      const notasOrd = typeof notesOrdenadas === 'function' ? notesOrdenadas() : notes;
+      const notasCtx = notasOrd.slice(0, 14).map(n => ({
+        id: n.id, titulo: n.title || 'Sin título', etiqueta: n.tag || '',
+        fijada: !!n.pinned, extracto: (n.body || '').slice(0, 150)
+      }));
+
+      const cursosCtx = (cursos && Array.isArray(cursos.carpetas) ? cursos.carpetas : []).slice(0, 10).map(c => ({
+        nombre: c.nombre,
+        progreso: `${(c.videos || []).filter(v => v.visto).length}/${(c.videos || []).length}`
+      }));
+
+      return {
+        usuario: dbNombre(),
+        jornada: {
+          estado: entradaEstado,
+          actual_hm: entradaEstado !== 'detenido' ? formatHM(actSeg) : '',
+          hoy_hm: formatHM(segHoy),
+          semana_hm: formatHM(segSem),
+          tareas_vivo: entradaTareasTemp.slice(0, 6)
+        },
+        tareas: {
+          doing: (tasks.doing || []).slice(0, 20).map(mapTask),
+          todo: (tasks.todo || []).slice(0, 25).map(mapTask),
+          done_recientes: (tasks.done || []).slice(0, 6).map(t => ({ titulo: t.title }))
+        },
+        itinerario: itinProx,
+        notas: notasCtx,
+        cursos: cursosCtx
+      };
+    }
+
+    function asistPushHistorial(rol, texto) {
+      const limpio = String(texto || '').trim();
+      if (!limpio) return;
+      ASIST_HISTORIAL.push({ rol, texto: limpio.slice(0, 1000) });
+      if (ASIST_HISTORIAL.length > 10) ASIST_HISTORIAL = ASIST_HISTORIAL.slice(-10);
+    }
+
+    function asistInlineMd(txt) {
+      return escapeHtml(txt)
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+        .replace(/\*([^*]+)\*/g, '<i>$1</i>');
+    }
+
+    function asistRenderMd(raw) {
+      const src = String(raw || '').trim();
+      if (!src) return '';
+      const lines = src.split('\n');
+      const out = [];
+      let inCode = false, codeBuf = [], listBuf = [];
+      const flushList = () => {
+        if (listBuf.length) { out.push('<ul>' + listBuf.join('') + '</ul>'); listBuf = []; }
+      };
+      lines.forEach(line => {
+        if (line.trim().startsWith('```')) {
+          flushList();
+          if (inCode) { out.push('<pre><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>'); codeBuf = []; inCode = false; }
+          else inCode = true;
+          return;
         }
-        listo(r.respuesta || 'No encontré un movimiento en esa imagen.');
-      }).catch(err => {
-        console.error(err);
-        if (window.pywebview) window.pywebview.api.log_js('asistente: ' + ((err && (err.message || err.stack)) || err));
-        listo('Uy, algo salió mal: ' + ((err && err.message) || err));
+        if (inCode) { codeBuf.push(line); return; }
+        const mLi = line.match(/^\s*[-*•]\s+(.*)$/);
+        if (mLi) { listBuf.push('<li>' + asistInlineMd(mLi[1]) + '</li>'); return; }
+        flushList();
+        if (!line.trim()) return;
+        if (/^###?\s+/.test(line)) { out.push('<p><b>' + asistInlineMd(line.replace(/^###?\s+/, '')) + '</b></p>'); return; }
+        out.push('<p>' + asistInlineMd(line) + '</p>');
+      });
+      flushList();
+      if (inCode && codeBuf.length) out.push('<pre><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>');
+      return '<div class="db-msg-md">' + out.join('') + '</div>';
+    }
+
+    function asistDescribirAccion(a) {
+      const prioLbl = { high: 'Prioridad alta', med: 'Prioridad media', low: 'Prioridad baja' };
+      if (a.tipo === 'crear_tarea') {
+        const meta = [prioLbl[a.prioridad] || 'Prioridad media', a.columna === 'doing' ? 'En progreso' : 'Por hacer'];
+        if (a.fecha_limite) meta.push('Vence ' + a.fecha_limite);
+        let extra = meta.join(' · ');
+        if (Array.isArray(a.subtareas) && a.subtareas.length) extra += '\nPasos: ' + a.subtareas.join(' · ');
+        if (a.notas) extra += '\n' + a.notas;
+        return { kind: 'Tarea', title: a.titulo, meta: extra };
+      }
+      if (a.tipo === 'actualizar_tarea') {
+        const opMap = { completar: 'Completar tarea', en_progreso: 'Mover a En progreso', por_hacer: 'Mover a Por hacer', agregar_subtareas: 'Sumar subtareas', editar: 'Actualizar tarea' };
+        let extra = a.busqueda_titulo || a.id_tarea || '';
+        if (Array.isArray(a.subtareas) && a.subtareas.length) extra += (extra ? '\n' : '') + 'Subtareas: ' + a.subtareas.join(' · ');
+        return { kind: 'Tarea', title: opMap[a.operacion] || 'Actualizar tarea', meta: extra };
+      }
+      if (a.tipo === 'crear_actividad_itinerario') {
+        const hr = a.hora ? (a.fin ? `${a.hora}–${a.fin}` : a.hora) : 'Todo el día';
+        const rep = a.repite === 'dias' ? 'Semanal' : a.repite === '2sem' ? 'Cada 2 sem.' : a.repite === 'mes' ? 'Mensual' : a.fecha;
+        let extra = `${rep} · ${hr}`;
+        if (Array.isArray(a.pasos) && a.pasos.length) extra += '\nPasos: ' + a.pasos.join(' · ');
+        return { kind: 'Itinerario', title: a.texto, meta: extra };
+      }
+      if (a.tipo === 'marcar_actividad_itinerario') {
+        return { kind: 'Itinerario', title: (a.completada !== false ? 'Completar: ' : 'Reabrir: ') + (a.busqueda_texto || a.id_actividad), meta: a.fecha || '' };
+      }
+      if (a.tipo === 'crear_nota') {
+        return { kind: 'Nota', title: a.titulo, meta: (a.etiqueta ? `[${a.etiqueta}] ` : '') + (a.contenido_markdown || '').slice(0, 140) };
+      }
+      if (a.tipo === 'agregar_a_nota') {
+        return { kind: 'Nota', title: 'Agregar a «' + (a.busqueda_titulo || a.id_nota || 'Nota') + '»', meta: (a.contenido_markdown || '').slice(0, 140) };
+      }
+      if (a.tipo === 'controlar_jornada') {
+        return { kind: 'Jornada', title: 'Jornada: ' + a.operacion, meta: a.texto_tarea || '' };
+      }
+      return { kind: 'Acción', title: a.tipo, meta: '' };
+    }
+
+    function asistEjecutarAccionReal(a) {
+      if (a.tipo === 'crear_tarea') {
+        const col = a.columna === 'doing' ? 'doing' : 'todo';
+        const nueva = {
+          id: taskNuevoId(),
+          title: a.titulo,
+          priority: ['high', 'med', 'low'].includes(a.prioridad) ? a.prioridad : 'med',
+          ...(a.fecha_limite ? { due: a.fecha_limite } : {}),
+          notes: a.notas || '',
+          steps: (a.subtareas || []).map(txt => ({ id: taskNuevoId(), text: txt, done: false })),
+          prevCol: col,
+          createdAt: new Date().toISOString()
+        };
+        tasks[col].unshift(nueva);
+        guardarTodo(); renderTasks(); renderDashboard();
+        return () => {
+          tasks[col] = tasks[col].filter(x => x.id !== nueva.id);
+          guardarTodo(); renderTasks(); renderDashboard();
+        };
+      }
+
+      if (a.tipo === 'actualizar_tarea') {
+        const q = dbNormalizar(a.busqueda_titulo || '');
+        let found = a.id_tarea ? taskFindById(a.id_tarea) : null;
+        if (!found && q) {
+          for (const col of COL_ORDER) {
+            const idx = tasks[col].findIndex(t => dbNormalizar(t.title).includes(q));
+            if (idx >= 0) { found = { col, idx, t: tasks[col][idx] }; break; }
+          }
+        }
+        if (!found) return null;
+        const prevSnap = JSON.parse(JSON.stringify(tasks));
+        const { col, idx, t } = found;
+        if (a.prioridad) t.priority = a.prioridad;
+        if (a.fecha_limite) t.due = a.fecha_limite;
+        if (Array.isArray(a.subtareas) && a.subtareas.length) {
+          a.subtareas.forEach(st => t.steps.push({ id: taskNuevoId(), text: st, done: false }));
+        }
+        if (a.operacion === 'completar' && col !== 'done') {
+          t.prevCol = col;
+          tasks.done.unshift(tasks[col].splice(idx, 1)[0]);
+        } else if (a.operacion === 'en_progreso' && col !== 'doing') {
+          tasks.doing.unshift(tasks[col].splice(idx, 1)[0]);
+        } else if (a.operacion === 'por_hacer' && col !== 'todo') {
+          tasks.todo.unshift(tasks[col].splice(idx, 1)[0]);
+        }
+        guardarTodo(); renderTasks(); renderDashboard();
+        return () => {
+          tasks = prevSnap;
+          guardarTodo(); renderTasks(); renderDashboard();
+        };
+      }
+
+      if (a.tipo === 'crear_actividad_itinerario') {
+        const prevSnap = JSON.parse(JSON.stringify(itinerario));
+        const mkPasos = () => (a.pasos || []).map(p => ({ id: itinNuevoId(), texto: p }));
+        const colHex = /^#[0-9a-f]{6}$/i.test(a.color || '') ? a.color : ITIN_COLORES[0];
+        const fKey = itinFechaOk(a.fecha) || itinKey(new Date());
+        if (a.repite === 'dias') {
+          const dias = (Array.isArray(a.dias_semana) && a.dias_semana.length)
+            ? a.dias_semana
+            : [((itinParse(fKey).getDay() + 6) % 7)];
+          dias.forEach(d => {
+            if (d >= 0 && d < 7) {
+              itinerario.items[d].push({
+                id: itinNuevoId(), texto: a.texto, hora: a.hora || '', fin: a.fin || '',
+                color: colHex, notas: a.notas || '', pasos: mkPasos(),
+                desde: fKey, hasta: '', excepciones: []
+              });
+            }
+          });
+        } else {
+          itinerario.eventos.push({
+            id: itinNuevoId(), texto: a.texto, hora: a.hora || '', fin: a.fin || '',
+            color: colHex, notas: a.notas || '', pasos: mkPasos(),
+            fecha: fKey, repite: ['2sem', 'mes'].includes(a.repite) ? a.repite : 'no',
+            hasta: '', excepciones: []
+          });
+        }
+        guardarTodo(); renderItinerario(); renderDashboard();
+        return () => {
+          itinerario = prevSnap;
+          guardarTodo(); renderItinerario(); renderDashboard();
+        };
+      }
+
+      if (a.tipo === 'marcar_actividad_itinerario') {
+        const fKey = itinFechaOk(a.fecha) || itinKey(new Date());
+        const acts = itinActividadesDe(fKey);
+        const q = dbNormalizar(a.busqueda_texto || '');
+        const hit = acts.find(x => (a.id_actividad && x.id === a.id_actividad) || (q && dbNormalizar(x.texto).includes(q)));
+        if (!hit) return null;
+        const prevSnap = JSON.parse(JSON.stringify(itinerario));
+        const set = new Set(itinerario.checks[fKey] || []);
+        if (a.completada !== false) set.add(hit.id); else set.delete(hit.id);
+        if (set.size) itinerario.checks[fKey] = [...set]; else delete itinerario.checks[fKey];
+        if (Array.isArray(a.agregar_pasos) && a.agregar_pasos.length) {
+          a.agregar_pasos.forEach(p => hit.pasos.push({ id: itinNuevoId(), texto: p }));
+        }
+        guardarTodo(); renderItinerario(); renderDashboard();
+        return () => {
+          itinerario = prevSnap;
+          guardarTodo(); renderItinerario(); renderDashboard();
+        };
+      }
+
+      if (a.tipo === 'crear_nota') {
+        flushNoteAutoSave();
+        const nueva = {
+          id: noteNuevoId(),
+          title: a.titulo || 'Nota',
+          body: a.contenido_markdown || '',
+          pinned: !!a.fijada,
+          color: noteColorValido(a.color),
+          tag: a.etiqueta || '',
+          updatedAt: new Date().toISOString()
+        };
+        notes.unshift(nueva);
+        setEditor(nueva);
+        guardarTodo(); renderNotesListOnly(); renderDashboard();
+        return () => {
+          notes = notes.filter(n => n.id !== nueva.id);
+          setEditor(notesOrdenadas()[0] || null);
+          guardarTodo(); renderNotesListOnly(); renderDashboard();
+        };
+      }
+
+      if (a.tipo === 'agregar_a_nota') {
+        flushNoteAutoSave();
+        const q = dbNormalizar(a.busqueda_titulo || '');
+        const target = (a.id_nota && noteBuscar(a.id_nota)) || notes.find(n => q && dbNormalizar(n.title).includes(q)) || notes[0];
+        if (!target) return null;
+        const prevBody = target.body;
+        target.body = (prevBody ? prevBody.trimEnd() + '\n\n' : '') + (a.contenido_markdown || '');
+        target.updatedAt = new Date().toISOString();
+        if (editorNoteId === target.id) setEditor(target);
+        guardarTodo(); renderNotesListOnly();
+        return () => {
+          target.body = prevBody;
+          target.updatedAt = new Date().toISOString();
+          if (editorNoteId === target.id) setEditor(target);
+          guardarTodo(); renderNotesListOnly();
+        };
+      }
+
+      if (a.tipo === 'controlar_jornada') {
+        if (a.operacion === 'iniciar' && entradaEstado === 'detenido') iniciarEntrada();
+        else if (a.operacion === 'pausar' && entradaEstado === 'corriendo') pausarEntrada();
+        else if (a.operacion === 'reanudar' && entradaEstado === 'pausado') reanudarEntrada();
+        else if (a.operacion === 'anotar_tarea' && a.texto_tarea) {
+          if (entradaEstado === 'detenido') iniciarEntrada();
+          entradaTareasTemp.push(a.texto_tarea);
+          renderTareasEnVivo();
+          entradaPersistirActiva();
+        }
+        return null;
+      }
+      return null;
+    }
+
+    function asistPintarTarjetaAccion(uid) {
+      const reg = ASIST_ACCIONES[uid];
+      const card = document.getElementById('db-act-' + uid);
+      if (!reg || !card) return;
+      const info = asistDescribirAccion(reg.act);
+      const st = reg.estado;
+      card.className = 'db-act-card is-' + st;
+
+      const badgeMap = {
+        pending: '<span class="db-act-badge pending">Pendiente de aprobar</span>',
+        applied: '<span class="db-act-badge ok">Aplicada</span>',
+        undone: '<span class="db-act-badge">Deshecha</span>',
+        discarded: '<span class="db-act-badge">Descartada</span>'
+      };
+
+      let btnsHtml = '';
+      if (st === 'pending') {
+        const editable = ['crear_tarea', 'crear_actividad_itinerario', 'crear_nota'].includes(reg.act.tipo);
+        btnsHtml = `<div class="db-act-btns">
+          <button type="button" class="db-act-btn ghost" onclick="asistDescartarAccion('${uid}')">Descartar</button>
+          ${editable ? `<button type="button" class="db-act-btn" onclick="asistEditarAccionPendiente('${uid}')">Editar</button>` : ''}
+          <button type="button" class="db-act-btn primary" onclick="asistAprobarAccion('${uid}')">Aprobar</button>
+        </div>`;
+      } else if (st === 'applied' && reg.undoFn) {
+        btnsHtml = `<div class="db-act-btns">
+          <button type="button" class="db-act-btn" onclick="asistDeshacerAccion('${uid}')">Deshacer</button>
+        </div>`;
+      }
+
+      card.innerHTML = `
+        <div class="db-act-top">
+          <span class="db-act-kind">${escapeHtml(info.kind)}</span>
+          ${badgeMap[st] || ''}
+        </div>
+        <div class="db-act-title">${escapeHtml(info.title)}</div>
+        ${info.meta ? `<div class="db-act-meta">${escapeHtml(info.meta)}</div>` : ''}
+        ${btnsHtml}`;
+
+      if (reg.batchId) asistActualizarHeaderLote(reg.batchId);
+    }
+
+    function asistActualizarHeaderLote(batchId) {
+      const hdr = document.getElementById('db-batch-hdr-' + batchId);
+      if (!hdr) return;
+      const uids = ASIST_LOTES[batchId] || [];
+      const pendCnt = uids.filter(u => ASIST_ACCIONES[u]?.estado === 'pending').length;
+      if (pendCnt < 2) { hdr.hidden = true; return; }
+      hdr.hidden = false;
+      hdr.innerHTML = `<span>${pendCnt} pendientes por aprobar</span>
+        <button type="button" class="db-act-btn primary" onclick="asistAprobarLote('${batchId}')">Aprobar todas (${pendCnt})</button>`;
+    }
+
+    function asistAprobarAccion(uid) {
+      const reg = ASIST_ACCIONES[uid];
+      if (!reg || reg.estado !== 'pending') return;
+      reg.undoFn = asistEjecutarAccionReal(reg.act);
+      reg.estado = 'applied';
+      asistPintarTarjetaAccion(uid);
+    }
+
+    function asistAprobarLote(batchId) {
+      (ASIST_LOTES[batchId] || []).forEach(uid => {
+        if (ASIST_ACCIONES[uid]?.estado === 'pending') asistAprobarAccion(uid);
       });
     }
 
-    // Adjunto pendiente: se muestra arriba del campo y se manda recién al tocar Enviar (o Enter).
-    let ASIST_ADJ = null;   // { mime, data (base64), nombre }
+    function asistDescartarAccion(uid) {
+      const reg = ASIST_ACCIONES[uid];
+      if (!reg || reg.estado !== 'pending') return;
+      reg.estado = 'discarded';
+      asistPintarTarjetaAccion(uid);
+    }
+
+    function asistDeshacerAccion(uid) {
+      const reg = ASIST_ACCIONES[uid];
+      if (!reg || reg.estado !== 'applied' || !reg.undoFn) return;
+      try { reg.undoFn(); } catch (e) { console.error(e); }
+      reg.undoFn = null;
+      reg.estado = 'undone';
+      asistPintarTarjetaAccion(uid);
+    }
+
+    function asistEditarAccionPendiente(uid) {
+      const reg = ASIST_ACCIONES[uid];
+      if (!reg || reg.estado !== 'pending') return;
+      const a = reg.act;
+      if (a.tipo === 'crear_tarea') {
+        openAddTask(a.columna === 'doing' ? 'doing' : 'todo');
+        document.getElementById('task-input').value = a.titulo || '';
+        document.getElementById('task-priority').value = a.prioridad || 'med';
+        document.getElementById('task-due').value = a.fecha_limite || '';
+        document.getElementById('task-steps').value = (a.subtareas || []).join('\n');
+        document.getElementById('task-notes').value = a.notas || '';
+        _asistEditandoUid = uid;
+      } else if (a.tipo === 'crear_actividad_itinerario') {
+        itinAbrir();
+        document.getElementById('itin-texto').value = a.texto || '';
+        document.getElementById('itin-hora').value = a.hora || '';
+        document.getElementById('itin-fin').value = a.fin || '';
+        document.getElementById('itin-pasos').value = (a.pasos || []).join('\n');
+        document.getElementById('itin-notas').value = a.notas || '';
+        document.getElementById('itin-repite').value = a.repite === 'dias' ? 'dias' : (['2sem', 'mes'].includes(a.repite) ? a.repite : 'no');
+        if (a.fecha) document.getElementById('itin-fecha').value = a.fecha;
+        itinRepiteCambio(false);
+        _asistEditandoUid = uid;
+      } else if (a.tipo === 'crear_nota') {
+        asistAprobarAccion(uid);
+        irA('notas');
+      }
+    }
+
+    function asistMarcarEditadaSiCorresponde() {
+      if (!_asistEditandoUid) return;
+      const uid = _asistEditandoUid;
+      _asistEditandoUid = null;
+      const reg = ASIST_ACCIONES[uid];
+      if (reg && reg.estado === 'pending') {
+        reg.estado = 'applied';
+        reg.undoFn = null;
+        asistPintarTarjetaAccion(uid);
+      }
+    }
+
+    function asistRenderizarLoteAcciones(acciones, modo) {
+      if (!Array.isArray(acciones) || !acciones.length) return;
+      chatEntrar();
+      const batchId = 'b_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      const wrap = document.createElement('div');
+      wrap.className = 'db-act-batch';
+
+      const hdr = document.createElement('div');
+      hdr.className = 'db-act-batch-hdr';
+      hdr.id = 'db-batch-hdr-' + batchId;
+      hdr.hidden = true;
+      wrap.appendChild(hdr);
+
+      const uids = [];
+      acciones.forEach(act => {
+        const uid = act.uid || ('act_' + Math.random().toString(36).slice(2, 8));
+        act.uid = uid;
+        uids.push(uid);
+        let estado = 'pending';
+        let undoFn = null;
+        if (modo !== 'aprobar') {
+          undoFn = asistEjecutarAccionReal(act);
+          estado = 'applied';
+        }
+        ASIST_ACCIONES[uid] = { act, modo, estado, undoFn, batchId };
+        const card = document.createElement('div');
+        card.id = 'db-act-' + uid;
+        wrap.appendChild(card);
+      });
+      ASIST_LOTES[batchId] = uids;
+      document.getElementById('db-chat-log').appendChild(wrap);
+      uids.forEach(asistPintarTarjetaAccion);
+      chatBajar();
+    }
+
+    function asistProcesarRespuestaAgente(r, textoUsuario) {
+      if (!r || !r.ok) {
+        asistenteMostrar((r && r.error) || 'No pude consultar al asistente.');
+        asistenteEstado('respondiendo');
+        return;
+      }
+      const acciones = Array.isArray(r.acciones) ? r.acciones : [];
+      const borradores = Array.isArray(r.borradores) ? r.borradores : [];
+      const modoAcc = r.modo_acciones || 'directo';
+      const respTxt = r.respuesta || (borradores.length ? 'Revisá el movimiento en el formulario y tocá Guardar.' : 'Listo.');
+
+      if (textoUsuario) asistPushHistorial('user', textoUsuario);
+      if (respTxt) asistPushHistorial('model', respTxt);
+
+      asistenteMostrar(respTxt, () => {
+        if (acciones.length) asistRenderizarLoteAcciones(acciones, modoAcc);
+        if (borradores.length) finAbrirBorradores(borradores);
+      });
+      asistenteEstado('respondiendo');
+    }
+
+    function asistLlamarBackend(payload, estadoTxt, textoParaHistorial) {
+      asistenteEstado('pensando');
+      if (estadoTxt) dbTxt('db-asist-estado', estadoTxt);
+      chatPendiente(estadoTxt || 'Pensando…');
+
+      const api = window.pywebview && window.pywebview.api;
+      if (!api) {
+        asistenteMostrar('Disponible dentro de la app de escritorio.');
+        asistenteEstado('respondiendo');
+        return;
+      }
+
+      const fullPayload = Object.assign({
+        historial: ASIST_HISTORIAL.slice(-6),
+        contexto: asistArmarContexto()
+      }, payload);
+
+      const prom = typeof api.agente_consultar === 'function'
+        ? api.agente_consultar(fullPayload)
+        : (fullPayload.data
+            ? api.finanzas_comprobante_datos(fullPayload.mime, fullPayload.data, fullPayload.texto || '')
+            : api.finanzas_preguntar(fullPayload.texto || ''));
+
+      prom.then(r => {
+        if (!r) return asistenteEstado('reposo');
+        asistProcesarRespuestaAgente(r, textoParaHistorial);
+      }).catch(err => {
+        console.error(err);
+        if (api.log_js) api.log_js('asistente: ' + ((err && (err.message || err.stack)) || err));
+        asistenteMostrar('Ocurrió un error: ' + ((err && err.message) || err));
+        asistenteEstado('respondiendo');
+      });
+    }
+
+    let ASIST_ADJ = null;
 
     function asistenteAdjuntar(adj) {
       ASIST_ADJ = adj;
@@ -3224,7 +3690,7 @@
       img.hidden = !esImg;
       if (esImg) img.src = 'data:' + adj.mime + ';base64,' + adj.data; else img.removeAttribute('src');
       document.getElementById('db-adjunto-nombre').textContent =
-        (esImg ? '' : '📄 ') + (adj.nombre || 'Comprobante') + ' · agregá un comentario si querés y enviá';
+        (esImg ? '' : 'Archivo: ') + (adj.nombre || 'Adjunto') + ' · agregá una instrucción si querés y enviá';
       document.getElementById('db-adjunto').hidden = false;
       const inp = document.getElementById('db-asist-input');
       if (inp) inp.focus();
@@ -3239,18 +3705,17 @@
     function asistenteComprobante() {
       if (!window.pywebview) return dbAviso('Solo funciona dentro de la app');
       window.pywebview.api.finanzas_elegir_comprobante().then(r => {
-        if (!r) return;   // cancelaste el diálogo
+        if (!r) return;
         if (!r.ok) return dbAviso(r.error || 'No pude abrir el archivo');
         asistenteAdjuntar({ mime: r.mime, data: r.data, nombre: r.nombre });
       });
     }
 
-    // Ctrl+V con una imagen en el portapapeles, estando en el dashboard: la adjunta (no la envía)
     document.addEventListener('paste', e => {
       const panel = document.getElementById('panel-dashboard');
       if (!panel || !panel.classList.contains('visible') || document.querySelector('.modal-overlay.open')) return;
       const item = [...((e.clipboardData && e.clipboardData.items) || [])].find(i => i.kind === 'file' && /^image\//.test(i.type));
-      if (!item) return;   // texto común: se pega normal en el campo
+      if (!item) return;
       e.preventDefault();
       const file = item.getAsFile();
       if (!file) return;
@@ -3261,10 +3726,7 @@
       fr.readAsDataURL(file);
     });
 
-    // ── Micrófono: tocás para hablar, tocás de nuevo para enviar (corta solo a los 60 s) ──
-    // El audio se pasa a WAV (formato que Gemini entiende seguro) y va al mismo cerebro que el bot de Telegram:
-    // si es una pregunta te responde; si contás un gasto, te abre el formulario para revisarlo.
-    let ASIST_REC = null;   // { rec, timer }
+    let ASIST_REC = null;
 
     async function asistenteMic() {
       if (ASIST_REC) return asistenteMicParar();
@@ -3280,13 +3742,13 @@
         stream.getTracks().forEach(t => t.stop());
         asistenteMicEnviar(new Blob(partes, { type: rec.mimeType || 'audio/webm' }));
       };
-      ASIST_REC = { rec, timer: setTimeout(asistenteMicParar, 60000) };
+      ASIST_REC = { rec, timer: setTimeout(asistenteMicParar, 90000) };
       rec.start();
       document.getElementById('db-asist-mic').classList.add('grabando');
       const inpG = document.getElementById('db-asist-input');
-      if (inpG) { inpG.dataset.ph = inpG.placeholder; inpG.placeholder = 'Grabando… tocá el micrófono para enviar'; }
+      if (inpG) { inpG.dataset.ph = inpG.placeholder; inpG.placeholder = 'Grabando nota de voz… tocá el micrófono para enviar'; }
       asistenteEstado('escuchando');
-      dbTxt('db-asist-estado', 'Te escucho… tocá el micrófono para enviar');
+      dbTxt('db-asist-estado', 'Te escucho… dictá tareas, gastos o consultas');
     }
 
     function asistenteMicParar() {
@@ -3310,20 +3772,30 @@
       const texto = inp ? inp.value.trim() : '';
       if (inp) inp.value = '';
       chatEntrar();
-      chatBurbuja('yo', '🎤 Audio' + (texto ? '\n' + texto : ''));
-      asistenteLeerComprobante(window.pywebview.api.finanzas_comprobante_datos('audio/wav', wav, texto), 'Entendiendo lo que dijiste…');
+      chatBurbuja('yo', 'Nota de voz' + (texto ? '\n' + texto : ''));
+      asistLlamarBackend({
+        origen: 'audio', mime: 'audio/wav', data: wav, texto: texto
+      }, 'Interpretando nota de voz…', texto || '[Nota de voz]');
     }
 
-    // Convierte la grabación a WAV mono 16 kHz y la devuelve en base64 (1 minuto ≈ 2 MB).
     async function audioAWav16k(blob) {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
       let audio;
       try { audio = await ctx.decodeAudioData(await blob.arrayBuffer()); } finally { ctx.close(); }
-      const tasa = 16000;
+      const tasa = 12000;
       const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(audio.duration * tasa)), tasa);
       const src = off.createBufferSource();
       src.buffer = audio; src.connect(off.destination); src.start();
-      const pcm = (await off.startRendering()).getChannelData(0);
+      const rawPcm = (await off.startRendering()).getChannelData(0);
+
+      let ini = 0, fin = rawPcm.length - 1;
+      const umbral = 0.008;
+      while (ini < fin && Math.abs(rawPcm[ini]) < umbral) ini++;
+      while (fin > ini && Math.abs(rawPcm[fin]) < umbral) fin--;
+      ini = Math.max(0, ini - Math.floor(tasa * 0.12));
+      fin = Math.min(rawPcm.length - 1, fin + Math.floor(tasa * 0.12));
+      const pcm = rawPcm.subarray(ini, fin + 1);
+
       const v = new DataView(new ArrayBuffer(44 + pcm.length * 2));
       const txt = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
       txt(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); txt(8, 'WAVE'); txt(12, 'fmt ');
@@ -3340,24 +3812,6 @@
       return btoa(bin);
     }
 
-    function asistenteRemoto(texto) {
-      const listo = t => { asistenteMostrar(t); asistenteEstado('respondiendo'); };
-      if (!window.pywebview) return listo('Todavía estoy aprendiendo. Probá con una de las sugerencias.');
-      window.pywebview.api.finanzas_preguntar(texto).then(r => {
-        if (!r || !r.ok) return listo((r && r.error) || 'No pude consultar. Probá de nuevo.');
-        if (r.tipo === 'borradores') {
-          finAbrirBorradores(r.borradores);
-          return listo('Lo preparé como movimiento: revisalo y tocá Guardar.');
-        }
-        listo(r.respuesta || 'No tengo una respuesta para eso.');
-      }).catch(err => {
-        console.error(err);
-        if (window.pywebview) window.pywebview.api.log_js('asistente: ' + ((err && (err.message || err.stack)) || err));
-        listo('Uy, algo salió mal: ' + ((err && err.message) || err));
-      });
-    }
-
-    // Estados: reposo | escuchando | pensando | respondiendo (hoy solo se usan reposo, pensando y respondiendo)
     function asistenteEstado(estado) {
       const cont = document.getElementById('db-asistente');
       if (!cont) return;
@@ -3366,21 +3820,15 @@
       if (estado === 'reposo') chatQuitarPendiente();
     }
 
-    // ── Modo charla: al mandar un mensaje, el asistente pasa a una página tipo chat.
-    // La charla vive solo en memoria: se pierde al cerrar la app (o con "Nueva charla").
     const CHAT = { pend: null, orbCentro: false, orbCola: [] };
     function chatEnModo() { const p = document.getElementById('panel-dashboard'); return !!p && p.classList.contains('db-chat'); }
-    // Logo en la charla: al entrar queda GRANDE y CENTRADO pensando; cuando llega la respuesta
-    // se achica y viaja a la esquina, y recién ahí aparece el mensaje. Al volver hace el camino inverso.
-    // Técnica FLIP: se mide antes y después y se anima la diferencia con transform.
-    const ORB_CHAT_PX = 72;   // tamaño del logo en la esquina
-    const ORB_MS = 900;       // duración de cada viaje
+    const ORB_CHAT_PX = 72;
+    const ORB_MS = 650;
     function orbPiezas() {
       return { panel: document.getElementById('panel-dashboard'), mover: document.getElementById('db-orb-mover'),
         wrap: document.querySelector('#db-asistente .db-orb-wrap') };
     }
     function orbEscala(mover) { return Number(getComputedStyle(mover).getPropertyValue('--orb-s')) || 0.25; }
-    // Esquina superior izquierda "de base" del logo (sin el transform puesto a mano)
     function orbMedirEsquina(mover) {
       const t = mover.style.transform, tr = mover.style.transition;
       mover.style.transition = 'none'; mover.style.transform = '';
@@ -3388,7 +3836,6 @@
       mover.style.transform = t; void mover.offsetWidth; mover.style.transition = tr;
       return m;
     }
-    // transform que deja el logo a tamaño original en el centro del área de la charla
     function orbTransformCentro(mover, wrap) {
       const m = orbMedirEsquina(mover);
       const log = document.getElementById('db-chat-log').getBoundingClientRect();
@@ -3399,22 +3846,19 @@
     function orbTransicion(mover, desde, hasta, alTerminar) {
       mover.style.transition = 'none';
       mover.style.transform = desde;
-      void mover.offsetWidth;   // aplica el punto de partida antes de animar
+      void mover.offsetWidth;
       mover.style.transition = 'transform ' + ORB_MS + 'ms cubic-bezier(.45,0,.2,1)';
       mover.style.transform = hasta;
       let hecho = false;
-      // Solo cuenta el fin del viaje del propio logo: las animaciones internas (pensar) también
-      // disparan transitionend y antes cortaban el viaje a la mitad (el "salto").
       const fin = e => {
         if (e && (e.target !== mover || e.propertyName !== 'transform')) return;
         if (hecho) return; hecho = true; mover.removeEventListener('transitionend', fin); alTerminar();
       };
       mover.addEventListener('transitionend', fin);
-      setTimeout(() => fin(), ORB_MS + 200);
+      setTimeout(() => fin(), ORB_MS + 150);
     }
     function orbVaciarCola() { const c = CHAT.orbCola; CHAT.orbCola = []; c.forEach(f => f()); }
 
-    // Ubica la flecha de volver justo encima de la píldora de navegación de la sidebar
     function chatUbicarVolver() {
       const bt = document.getElementById('sidebar-volver-chat');
       const side = document.getElementById('sidebar');
@@ -3423,7 +3867,7 @@
       if (getComputedStyle(side).position === 'static') side.style.position = 'relative';
       bt.style.top = Math.max(4, nav.offsetTop - 34 - 10) + 'px';
     }
-    // Salida instantánea (al ir a otra sección desde la barra lateral). La charla no se borra.
+
     function chatSalirYa() {
       const { panel, mover, wrap } = orbPiezas();
       if (!panel || !panel.classList.contains('db-chat')) return;
@@ -3442,19 +3886,18 @@
       chatUbicarVolver();
       const a = wrap ? wrap.getBoundingClientRect() : null;
       if (!mover || !a || !a.width) return panel.classList.add('db-chat');
-      wrap.style.width = a.width + 'px'; wrap.style.height = a.height + 'px';   // tamaño fijo: así solo se escala
+      wrap.style.width = a.width + 'px'; wrap.style.height = a.height + 'px';
       mover.style.setProperty('--orb-s', String(ORB_CHAT_PX / a.width));
       panel.classList.add('db-chat');
-      // Esquina del logo: alineada con el borde izquierdo de la barra y centrada en su alto
       const barra = document.querySelector('#db-asistente .db-chat-barra');
       const head = document.querySelector('#panel-dashboard .panel-header');
-      if (barra && head) {   // la barra sube hasta la línea del encabezado: así el bloque queda parejo arriba y abajo
+      if (barra && head) {
         barra.style.marginTop = '';
         const hueco = barra.getBoundingClientRect().top - head.getBoundingClientRect().bottom;
         if (hueco > 0) barra.style.marginTop = (-hueco) + 'px';
       }
       if (barra) {
-        const aire = Math.round((barra.clientHeight - ORB_CHAT_PX) / 2);   // mismo espacio arriba, abajo y al costado
+        const aire = Math.round((barra.clientHeight - ORB_CHAT_PX) / 2);
         mover.style.left = (barra.offsetLeft + aire) + 'px';
         mover.style.top = (barra.offsetTop + aire) + 'px';
       }
@@ -3464,12 +3907,11 @@
         orbTransformCentro(mover, wrap), () => { mover.style.transition = ''; });
     }
 
-    // Llega una respuesta: si el logo está en el centro, primero viaja a la esquina y después se muestra.
     function orbAEsquina(alLlegar) {
       const { mover } = orbPiezas();
       if (!CHAT.orbCentro || !mover) return alLlegar();
       CHAT.orbCola.push(alLlegar);
-      if (CHAT.orbCola.length > 1) return;   // ya está viajando
+      if (CHAT.orbCola.length > 1) return;
       orbTransicion(mover, mover.style.transform, `translate(0px, 0px) scale(${orbEscala(mover)})`, () => {
         mover.style.transition = ''; mover.style.transform = '';
         CHAT.orbCentro = false;
@@ -3477,7 +3919,6 @@
       });
     }
 
-    // Abre la charla sin mandar nada (el logo queda grande en el centro esperando)
     function chatAbrir() {
       chatEntrar();
       const inp = document.getElementById('db-asist-input');
@@ -3487,7 +3928,7 @@
     function chatSalir() {
       const { panel, mover, wrap } = orbPiezas();
       if (!panel.classList.contains('db-chat')) return;
-      document.body.classList.remove('en-charla');   // la flecha se va enseguida
+      document.body.classList.remove('en-charla');
       const salir = () => {
         panel.classList.remove('db-chat');
         if (wrap) { wrap.style.width = ''; wrap.style.height = ''; }
@@ -3500,7 +3941,7 @@
       const desde = mover.style.transform || `translate(0px, 0px) scale(${orbEscala(mover)})`;
       const w = wrap.style.width, h = wrap.style.height;
       panel.classList.remove('db-chat'); wrap.style.width = ''; wrap.style.height = '';
-      const b = wrap.getBoundingClientRect();     // dónde va a quedar en el dashboard
+      const b = wrap.getBoundingClientRect();
       panel.classList.add('db-chat'); wrap.style.width = w; wrap.style.height = h;
       const ancho = parseFloat(w);
       if (!b.width || !ancho) return salir();
@@ -3510,53 +3951,60 @@
     function chatNueva() {
       document.getElementById('db-chat-log').innerHTML = '';
       CHAT.pend = null;
+      ASIST_HISTORIAL = [];
       const { mover, wrap } = orbPiezas();
-      if (chatEnModo() && mover && wrap && !CHAT.orbCentro && !CHAT.orbCola.length) {   // vuelve al centro
+      if (chatEnModo() && mover && wrap && !CHAT.orbCentro && !CHAT.orbCola.length) {
         CHAT.orbCentro = true;
         orbTransicion(mover, `translate(0px, 0px) scale(${orbEscala(mover)})`, orbTransformCentro(mover, wrap), () => { mover.style.transition = ''; });
       }
       const inp = document.getElementById('db-asist-input');
       if (inp) inp.focus();
     }
+
     function chatBajar() { const log = document.getElementById('db-chat-log'); log.scrollTop = log.scrollHeight; }
+
     function chatBurbuja(quien, texto, imgSrc) {
       const b = document.createElement('div');
       b.className = 'db-msg db-msg-' + quien;
       if (imgSrc) { const im = document.createElement('img'); im.src = imgSrc; im.alt = ''; b.appendChild(im); }
-      if (texto) b.appendChild(document.createTextNode(texto));   // texto plano: nunca entra como HTML
+      if (texto) b.appendChild(document.createTextNode(texto));
       document.getElementById('db-chat-log').appendChild(b);
       chatBajar();
       return b;
     }
+
     function chatPendiente(txt) {
-      if (CHAT.orbCentro) return;   // el logo grande pensando ya lo indica
+      if (CHAT.orbCentro) return;
       if (!CHAT.pend) CHAT.pend = chatBurbuja('bot', '');
       CHAT.pend.classList.add('db-msg-pensando');
       CHAT.pend.textContent = txt || 'Pensando…';
       chatBajar();
     }
+
     function chatQuitarPendiente() { if (CHAT.pend) { CHAT.pend.remove(); CHAT.pend = null; } }
 
-    function asistenteMostrar(texto) {
-      if (chatEnModo()) {   // en la charla: el logo va a la esquina y recién ahí aparece la respuesta
+    function asistenteMostrar(texto, despuesFn) {
+      if (chatEnModo()) {
         return orbAEsquina(() => {
           const b = CHAT.pend || chatBurbuja('bot', '');
           CHAT.pend = null;
           b.classList.remove('db-msg-pensando');
-          b.textContent = texto;
+          b.innerHTML = asistRenderMd(texto);
+          if (typeof despuesFn === 'function') despuesFn();
           chatBajar();
         });
       }
       const el = document.getElementById('db-asist-resp');
-      if (!el) return;
-      el.innerHTML = escapeHtml(texto);   // el texto siempre se escapa antes de entrar como HTML
-      el.scrollTop = 0;
-      el.classList.remove('db-fade');
-      void el.offsetWidth;                // reinicia el fade
-      el.classList.add('db-fade');
+      if (el) {
+        el.innerHTML = asistRenderMd(texto);
+        el.scrollTop = 0;
+        el.classList.remove('db-fade');
+        void el.offsetWidth;
+        el.classList.add('db-fade');
+      }
+      if (typeof despuesFn === 'function') despuesFn();
     }
 
-    // Enviar lo escrito (sin argumento) o una sugerencia (con texto)
     function asistenteEnviar(textoDirecto) {
       const inp = document.getElementById('db-asist-input');
       const desdeCampo = textoDirecto == null;
@@ -3565,33 +4013,34 @@
       if (!texto && !conAdjunto) return;
       if (desdeCampo && inp) inp.value = '';
       chatEntrar();
+
       if (conAdjunto) {
         const esImg = /^image\//.test(ASIST_ADJ.mime || '');
-        chatBurbuja('yo', esImg ? texto : '📄 ' + (ASIST_ADJ.nombre || 'Archivo') + (texto ? '\n' + texto : ''),
+        chatBurbuja('yo', esImg ? texto : 'Archivo: ' + (ASIST_ADJ.nombre || 'Adjunto') + (texto ? '\n' + texto : ''),
           esImg ? 'data:' + ASIST_ADJ.mime + ';base64,' + ASIST_ADJ.data : null);
-      } else {
-        chatBurbuja('yo', texto);
-      }
-      chatPendiente();
-      if (inp) inp.focus();
-      if (conAdjunto) {   // comprobante adjunto + tu texto (opcional) van juntos
+        if (inp) inp.focus();
         const adj = ASIST_ADJ;
         asistenteQuitarAdjunto();
-        return asistenteLeerComprobante(window.pywebview.api.finanzas_comprobante_datos(adj.mime, adj.data, texto));
+        return asistLlamarBackend({
+          origen: 'archivo', mime: adj.mime, data: adj.data, texto: texto
+        }, 'Analizando archivo…', texto || '[Archivo adjunto]');
       }
-      asistenteEstado('pensando');
-      clearTimeout(_asistTimer);
-      _asistTimer = setTimeout(() => {
-        let respuesta;
-        try { respuesta = asistenteResponder(texto); }
-        catch (err) { console.error(err); respuesta = 'Uy, algo salió mal. Probá de nuevo.'; }
-        if (respuesta == null) return asistenteRemoto(texto);
-        asistenteMostrar(respuesta);
+
+      chatBurbuja('yo', texto);
+      if (inp) inp.focus();
+
+      const respLocal = asistenteResponderLocalRapido(texto);
+      if (respLocal != null) {
+        asistPushHistorial('user', texto);
+        asistPushHistorial('model', respLocal);
+        asistenteMostrar(respLocal);
         asistenteEstado('respondiendo');
-      }, 400);
+        return;
+      }
+
+      asistLlamarBackend({ origen: 'texto', texto: texto }, 'Pensando…', texto);
     }
 
-    // Aviso corto dentro del asistente (por ahora, solo el micrófono)
     function dbAviso(msg) {
       const el = document.getElementById('db-aviso');
       if (!el) return;
@@ -4996,6 +5445,7 @@
       guardarTodo();
       renderTasks();
       closeModal('modal-task');
+      if (typeof asistMarcarEditadaSiCorresponde === 'function') asistMarcarEditadaSiCorresponde();
     }
 
     function deleteEditingTask() {
@@ -7878,6 +8328,7 @@
       closeModal('modal-itin');
       renderItinerario();
       guardarTodo();
+      if (typeof asistMarcarEditadaSiCorresponde === 'function') asistMarcarEditadaSiCorresponde();
     }
 
     // ── superposición de horarios y duplicado ──

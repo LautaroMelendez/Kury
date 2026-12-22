@@ -466,3 +466,30 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .spin { animation: mSpin 0.9s linear infinite; }
 @keyframes mSpin { to { transform: rotate(360deg); } }
+
+/* AGENTE KURY v2 MOBILE: MARKDOWN + TARJETAS DE ACCIÓN Y APROBACIÓN */
+.bot-md p { margin: 0 0 6px; }
+.bot-md p:last-child { margin-bottom: 0; }
+.bot-md ul { margin: 4px 0 6px; padding-left: 17px; }
+.bot-md li { margin: 2px 0; }
+.bot-md code { background: rgba(255, 255, 255, 0.09); padding: 1px 5px; border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.91em; }
+.bot-md pre { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.38); border: 1px solid var(--line); overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+.bot-md pre code { background: none; padding: 0; }
+
+.bot-act-batch { display: flex; flex-direction: column; gap: 7px; }
+.bot-act-batch-hdr { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--text-3); padding: 2px 2px 0; }
+.bot-act-card {
+  background: rgba(255, 255, 255, 0.042);
+  border: 1px solid var(--line-2);
+  border-radius: 13px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bot-act-card.pending { border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.055); }
+.bot-act-card.applied { border-color: rgba(52, 211, 153, 0.28); }
+.bot-act-card.undone, .bot-act-card.discarded { opacity: 0.5; }
+.bot-act-kind { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.35px; color: var(--text-3); }
+.bot-act-title { font-size: 13.5px; font-weight: 600; color: var(--text); line-height: 1.35; }
+.bot-act-meta { font-size: 11.8px; color: var(--text-2); white-space: pre-line; line-height: 1.4; }

@@ -753,17 +753,356 @@
     $('dash-fin-out').textContent = `↓ ${formatMoney(gas, 'ARS')}`;
   }
 
-  // ── BOT / ASISTENTE KURY (Bot.gs doPostApp_) ────────────────────────────
+  // ── BOT / AGENTE KURY v2 TURBO (Multi-módulo + Contexto vivo + Aprobar audio) ──
+  let botHistory = [];
+  let botActionMap = {};
+  let pendingEditActionRef = null;
+
   function focusBotInput() { $('bot-input')?.focus(); }
-  function clearBotChat() { botMessages = []; renderBotThread(); }
+  function clearBotChat() { botMessages = []; botHistory = []; botActionMap = {}; renderBotThread(); }
 
   function setBotBusy(flag, label) {
     botBusy = !!flag;
     const orb = $('bot-orb');
     if (orb) orb.classList.toggle('busy', botBusy);
-    if ($('bot-orb-lbl')) $('bot-orb-lbl').textContent = botBusy ? (label || 'Procesando...') : (micRecording ? 'Grabando audio... tocá el micrófono para enviar' : 'Preguntame lo que quieras');
-    if ($('bot-status-lbl')) $('bot-status-lbl').textContent = botBusy ? (label || 'Procesando...') : '';
+    if ($('bot-orb-lbl')) $('bot-orb-lbl').textContent = botBusy ? (label || 'Pensando...') : (micRecording ? 'Grabando nota de voz... tocá el micrófono para enviar' : 'Preguntame lo que quieras');
+    if ($('bot-status-lbl')) $('bot-status-lbl').textContent = botBusy ? (label || 'Pensando...') : '';
     if ($('bot-send-btn')) $('bot-send-btn').disabled = botBusy;
+  }
+
+  function renderBotMd(raw) {
+    const src = String(raw || '').trim();
+    if (!src) return '';
+    const lines = src.split('\n');
+    const out = [];
+    let inCode = false, codeBuf = [], listBuf = [];
+    const flushL = () => { if (listBuf.length) { out.push('<ul>' + listBuf.join('') + '</ul>'); listBuf = []; } };
+    lines.forEach(line => {
+      if (line.trim().startsWith('```')) {
+        flushL();
+        if (inCode) { out.push(`<pre><code>${esc(codeBuf.join('\n'))}</code></pre>`); codeBuf = []; inCode = false; }
+        else inCode = true;
+        return;
+      }
+      if (inCode) { codeBuf.push(line); return; }
+      const mLi = line.match(/^\s*[-*•]\s+(.*)$/);
+      if (mLi) { listBuf.push(`<li>${inlineMd(mLi[1])}</li>`); return; }
+      flushL();
+      if (!line.trim()) return;
+      if (/^###?\s+/.test(line)) { out.push(`<p><b>${inlineMd(line.replace(/^###?\s+/, ''))}</b></p>`); return; }
+      out.push(`<p>${inlineMd(line)}</p>`);
+    });
+    flushL();
+    if (inCode && codeBuf.length) out.push(`<pre><code>${esc(codeBuf.join('\n'))}</code></pre>`);
+    return `<div class="bot-md">${out.join('')}</div>`;
+  }
+
+  function buildMobileWorkspaceContext() {
+    const now = new Date();
+    const iniSem = inicioSemana(now);
+    const liveSeg = enEstado !== 'detenido' ? timerCurrentSec() : 0;
+    let sHoy = liveSeg, sSem = liveSeg;
+    entradas.forEach(e => {
+      const f = new Date(e.fecha);
+      if (isNaN(f.getTime())) return;
+      if (esMismoDia(e.fecha, now)) sHoy += e.duracionSeg || 0;
+      if (f >= iniSem) sSem += e.duracionSeg || 0;
+    });
+
+    const mapT = t => ({
+      id: t.id,
+      titulo: t.title,
+      prioridad: t.priority || 'med',
+      vence: t.due || '',
+      pasos: Array.isArray(t.steps) && t.steps.length ? `${t.steps.filter(s => s.done).length}/${t.steps.length}` : '',
+      notas: (t.notes || '').slice(0, 90),
+    });
+
+    const diasSem = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    const itinProx = [];
+    for (let d = 0; d < 7; d++) {
+      const fd = new Date(now);
+      fd.setHours(0, 0, 0, 0);
+      fd.setDate(fd.getDate() + d);
+      const k = dateKey(fd);
+      const hd = new Set(itinerario.checks[k] || []);
+      const acts = itinOrdered(itinActivitiesOf(k)).slice(0, 12).map(a => ({
+        id: a.id, texto: a.texto, hora: a.hora || '', fin: a.fin || '',
+        hecha: hd.has(a.id), pasos: (a.pasos || []).slice(0, 6).map(p => p.texto),
+      }));
+      itinProx.push({ fecha: k, dia: diasSem[fd.getDay()], actividades: acts });
+    }
+
+    return {
+      usuario: (typeof datos.nombre === 'string' && datos.nombre.trim()) ? datos.nombre.trim() : 'Lautaro',
+      jornada: {
+        estado: enEstado,
+        actual_hm: enEstado !== 'detenido' ? formatHM(liveSeg) : '',
+        hoy_hm: formatHM(sHoy),
+        semana_hm: formatHM(sSem),
+        tareas_vivo: enTareasLive.slice(0, 6),
+      },
+      tareas: {
+        doing: (tasks.doing || []).slice(0, 20).map(mapT),
+        todo: (tasks.todo || []).slice(0, 25).map(mapT),
+        done_recientes: (tasks.done || []).slice(0, 6).map(t => ({ titulo: t.title })),
+      },
+      itinerario: itinProx,
+      notas: notesSorted().slice(0, 14).map(n => ({
+        id: n.id, titulo: n.title || 'Sin título', etiqueta: n.tag || '',
+        fijada: !!n.pinned, extracto: (n.body || '').slice(0, 150),
+      })),
+      cursos: (cursos.carpetas || []).slice(0, 10).map(c => ({
+        nombre: c.nombre,
+        progreso: `${(c.videos || []).filter(v => v.visto).length}/${(c.videos || []).length}`,
+      })),
+    };
+  }
+
+  function pushBotHistory(rol, texto) {
+    const t = String(texto || '').trim();
+    if (!t) return;
+    botHistory.push({ rol, texto: t.slice(0, 1000) });
+    if (botHistory.length > 10) botHistory = botHistory.slice(-10);
+  }
+
+  function describeAgentAction(a) {
+    const prioMap = { high: 'Alta', med: 'Media', low: 'Baja' };
+    if (a.tipo === 'crear_tarea') {
+      const m = [`Prioridad ${prioMap[a.prioridad] || 'Media'}`, a.columna === 'doing' ? 'En curso' : 'Por hacer'];
+      if (a.fecha_limite) m.push(`Vence ${a.fecha_limite}`);
+      let meta = m.join(' · ');
+      if (Array.isArray(a.subtareas) && a.subtareas.length) meta += `\nPasos: ${a.subtareas.join(' · ')}`;
+      if (a.notas) meta += `\n${a.notas}`;
+      return { kind: 'Tarea', title: a.titulo, meta };
+    }
+    if (a.tipo === 'actualizar_tarea') {
+      const op = { completar: 'Completar tarea', en_progreso: 'Mover a En curso', por_hacer: 'Mover a Por hacer', agregar_subtareas: 'Sumar subtareas', editar: 'Actualizar tarea' };
+      return { kind: 'Tarea', title: op[a.operacion] || 'Actualizar tarea', meta: a.busqueda_titulo || a.id_tarea || '' };
+    }
+    if (a.tipo === 'crear_actividad_itinerario') {
+      const hr = a.hora ? (a.fin ? `${a.hora}–${a.fin}` : a.hora) : 'Todo el día';
+      const rep = a.repite === 'dias' ? 'Semanal' : a.repite === '2sem' ? 'Quincenal' : a.repite === 'mes' ? 'Mensual' : a.fecha;
+      let meta = `${rep} · ${hr}`;
+      if (Array.isArray(a.pasos) && a.pasos.length) meta += `\nPasos: ${a.pasos.join(' · ')}`;
+      return { kind: 'Itinerario', title: a.texto, meta };
+    }
+    if (a.tipo === 'marcar_actividad_itinerario') {
+      return { kind: 'Itinerario', title: `${a.completada !== false ? 'Completar' : 'Reabrir'}: ${a.busqueda_texto || a.id_actividad}`, meta: a.fecha || '' };
+    }
+    if (a.tipo === 'crear_nota') {
+      return { kind: 'Nota', title: a.titulo, meta: (a.etiqueta ? `[${a.etiqueta}] ` : '') + (a.contenido_markdown || '').slice(0, 130) };
+    }
+    if (a.tipo === 'agregar_a_nota') {
+      return { kind: 'Nota', title: `Agregar a «${a.busqueda_titulo || a.id_nota || 'Nota'}»`, meta: (a.contenido_markdown || '').slice(0, 130) };
+    }
+    if (a.tipo === 'controlar_jornada') {
+      return { kind: 'Jornada', title: `Jornada: ${a.operacion}`, meta: a.texto_tarea || '' };
+    }
+    return { kind: 'Acción', title: a.tipo, meta: '' };
+  }
+
+  function applyAgentActionReal(a) {
+    const now = nowIso();
+    if (a.tipo === 'crear_tarea') {
+      const col = a.columna === 'doing' ? 'doing' : 'todo';
+      const item = {
+        id: genId('tk_'),
+        title: a.titulo,
+        priority: ['high', 'med', 'low'].includes(a.prioridad) ? a.prioridad : 'med',
+        ...(a.fecha_limite ? { due: a.fecha_limite } : {}),
+        notes: a.notas || '',
+        steps: (a.subtareas || []).map(txt => ({ id: genId('tk_'), text: txt, done: false })),
+        prevCol: col,
+        createdAt: now,
+        updatedAt: now,
+      };
+      tasks[col].unshift(item);
+      persistAll();
+      return () => { tasks[col] = tasks[col].filter(x => x.id !== item.id); persistAll(); };
+    }
+
+    if (a.tipo === 'actualizar_tarea') {
+      const q = String(a.busqueda_titulo || '').toLowerCase().trim();
+      let hitCol = null, hitIdx = -1;
+      for (const c of ['doing', 'todo', 'done']) {
+        const idx = tasks[c].findIndex(t => (a.id_tarea && t.id === a.id_tarea) || (q && t.title.toLowerCase().includes(q)));
+        if (idx >= 0) { hitCol = c; hitIdx = idx; break; }
+      }
+      if (!hitCol || hitIdx < 0) return null;
+      const snap = JSON.parse(JSON.stringify(tasks));
+      const t = tasks[hitCol][hitIdx];
+      t.updatedAt = now;
+      if (a.prioridad) t.priority = a.prioridad;
+      if (a.fecha_limite) t.due = a.fecha_limite;
+      if (Array.isArray(a.subtareas) && a.subtareas.length) {
+        a.subtareas.forEach(st => t.steps.push({ id: genId('tk_'), text: st, done: false }));
+      }
+      if (a.operacion === 'completar' && hitCol !== 'done') {
+        t.prevCol = hitCol;
+        tasks.done.unshift(tasks[hitCol].splice(hitIdx, 1)[0]);
+      } else if (a.operacion === 'en_progreso' && hitCol !== 'doing') {
+        tasks.doing.unshift(tasks[hitCol].splice(hitIdx, 1)[0]);
+      } else if (a.operacion === 'por_hacer' && hitCol !== 'todo') {
+        tasks.todo.unshift(tasks[hitCol].splice(hitIdx, 1)[0]);
+      }
+      persistAll();
+      return () => { tasks = snap; persistAll(); };
+    }
+
+    if (a.tipo === 'crear_actividad_itinerario') {
+      const snap = JSON.parse(JSON.stringify(itinerario));
+      const mkP = () => (a.pasos || []).map(p => ({ id: genId('ps_'), texto: p }));
+      const colHex = validColor(a.color);
+      const fKey = isValidKey(a.fecha) || dateKey(new Date());
+      if (a.repite === 'dias') {
+        const dias = (Array.isArray(a.dias_semana) && a.dias_semana.length)
+          ? a.dias_semana
+          : [((parseKey(fKey).getDay() + 6) % 7)];
+        dias.forEach(d => {
+          if (d >= 0 && d < 7) {
+            itinerario.items[d].push({ id: genId('it_'), texto: a.texto, hora: a.hora || '', fin: a.fin || '', notas: a.notas || '', color: colHex, pasos: mkP(), desde: fKey, hasta: '', excepciones: [] });
+          }
+        });
+      } else {
+        itinerario.eventos.push({ id: genId('ev_'), texto: a.texto, hora: a.hora || '', fin: a.fin || '', notas: a.notas || '', color: colHex, pasos: mkP(), fecha: fKey, repite: ['2sem', 'mes'].includes(a.repite) ? a.repite : 'no', hasta: '', excepciones: [] });
+      }
+      itinerario.updatedAt = now;
+      persistAll();
+      return () => { itinerario = snap; persistAll(); };
+    }
+
+    if (a.tipo === 'marcar_actividad_itinerario') {
+      const fKey = isValidKey(a.fecha) || dateKey(new Date());
+      const q = String(a.busqueda_texto || '').toLowerCase().trim();
+      const hit = itinActivitiesOf(fKey).find(x => (a.id_actividad && x.id === a.id_actividad) || (q && x.texto.toLowerCase().includes(q)));
+      if (!hit) return null;
+      const snap = JSON.parse(JSON.stringify(itinerario));
+      const set = new Set(itinerario.checks[fKey] || []);
+      if (a.completada !== false) set.add(hit.id); else set.delete(hit.id);
+      if (set.size) itinerario.checks[fKey] = [...set]; else delete itinerario.checks[fKey];
+      if (Array.isArray(a.agregar_pasos) && a.agregar_pasos.length) {
+        a.agregar_pasos.forEach(p => hit.pasos.push({ id: genId('ps_'), texto: p }));
+      }
+      itinerario.updatedAt = now;
+      persistAll();
+      return () => { itinerario = snap; persistAll(); };
+    }
+
+    if (a.tipo === 'crear_nota') {
+      const n = { id: genId('nt_'), title: a.titulo || 'Nota', body: a.contenido_markdown || '', pinned: !!a.fijada, color: validColor(a.color), tag: a.etiqueta || '', updatedAt: now };
+      notes.unshift(n);
+      persistAll();
+      return () => { notes = notes.filter(x => x.id !== n.id); persistAll(); };
+    }
+
+    if (a.tipo === 'agregar_a_nota') {
+      const q = String(a.busqueda_titulo || '').toLowerCase().trim();
+      const target = (a.id_nota && notes.find(n => n.id === a.id_nota)) || notes.find(n => q && (n.title || '').toLowerCase().includes(q)) || notes[0];
+      if (!target) return null;
+      const prev = target.body;
+      target.body = (prev ? prev.trimEnd() + '\n\n' : '') + (a.contenido_markdown || '');
+      target.updatedAt = now;
+      persistAll();
+      return () => { target.body = prev; target.updatedAt = nowIso(); persistAll(); };
+    }
+
+    if (a.tipo === 'controlar_jornada') {
+      if (a.operacion === 'iniciar' && enEstado === 'detenido') timerToggle();
+      else if (a.operacion === 'pausar' && enEstado === 'corriendo') timerToggle();
+      else if (a.operacion === 'reanudar' && enEstado === 'pausado') timerToggle();
+      else if (a.operacion === 'anotar_tarea' && a.texto_tarea) {
+        if (enEstado === 'detenido') timerToggle();
+        enTareasLive.push(a.texto_tarea);
+        saveActiveTimerLocal();
+      }
+      return null;
+    }
+    return null;
+  }
+
+  function botApproveAction(uid) {
+    const reg = botActionMap[uid];
+    if (!reg || reg.state !== 'pending') return;
+    reg.undoFn = applyAgentActionReal(reg.act);
+    reg.state = 'applied';
+    renderBotThread();
+    showToast('Aprobado y guardado');
+  }
+
+  function botApproveAllMsg(msgIdx) {
+    const m = botMessages[msgIdx];
+    if (!m || !Array.isArray(m.uids)) return;
+    let cnt = 0;
+    m.uids.forEach(uid => {
+      const reg = botActionMap[uid];
+      if (reg && reg.state === 'pending') {
+        reg.undoFn = applyAgentActionReal(reg.act);
+        reg.state = 'applied';
+        cnt++;
+      }
+    });
+    renderBotThread();
+    if (cnt) showToast(`${cnt} pendientes aprobados`);
+  }
+
+  function botDiscardAction(uid) {
+    const reg = botActionMap[uid];
+    if (!reg || reg.state !== 'pending') return;
+    reg.state = 'discarded';
+    renderBotThread();
+  }
+
+  function botUndoAction(uid) {
+    const reg = botActionMap[uid];
+    if (!reg || reg.state !== 'applied' || !reg.undoFn) return;
+    try { reg.undoFn(); } catch (_) {}
+    reg.undoFn = null;
+    reg.state = 'undone';
+    renderBotThread();
+    showToast('Acción deshecha');
+  }
+
+  function botEditPendingAction(uid) {
+    const reg = botActionMap[uid];
+    if (!reg || reg.state !== 'pending') return;
+    const a = reg.act;
+    if (a.tipo === 'crear_tarea') {
+      openTaskSheet(null);
+      $('sh-tk-title').value = a.titulo || '';
+      $('sh-tk-prio').value = a.prioridad || 'med';
+      $('sh-tk-col').value = a.columna === 'doing' ? 'doing' : 'todo';
+      $('sh-tk-due').value = a.fecha_limite || '';
+      $('sh-tk-steps').value = (a.subtareas || []).join('\n');
+      $('sh-tk-notes').value = a.notas || '';
+      pendingEditActionRef = uid;
+    } else if (a.tipo === 'crear_actividad_itinerario') {
+      openItinSheet(null);
+      $('sh-it-texto').value = a.texto || '';
+      $('sh-it-hora').value = a.hora || '';
+      $('sh-it-fin').value = a.fin || '';
+      $('sh-it-pasos').value = (a.pasos || []).join('\n');
+      $('sh-it-notas').value = a.notas || '';
+      $('sh-it-repite').value = a.repite === 'dias' ? 'dias' : (['2sem', 'mes'].includes(a.repite) ? a.repite : 'no');
+      if (a.fecha) $('sh-it-fecha').value = a.fecha;
+      onItinRepChange();
+      pendingEditActionRef = uid;
+    } else if (a.tipo === 'crear_nota') {
+      botApproveAction(uid);
+      switchTab('notas');
+    }
+  }
+
+  function markPendingEditedIfAny() {
+    if (!pendingEditActionRef) return;
+    const uid = pendingEditActionRef;
+    pendingEditActionRef = null;
+    const reg = botActionMap[uid];
+    if (reg && reg.state === 'pending') {
+      reg.state = 'applied';
+      reg.undoFn = null;
+      renderBotThread();
+    }
   }
 
   function renderBotThread() {
@@ -776,11 +1115,84 @@
 
     thread.innerHTML = '';
     botMessages.forEach((m, msgIdx) => {
-      if (m.role === 'user' || m.role === 'bot') {
+      if (m.role === 'user') {
         const div = document.createElement('div');
-        div.className = `bot-msg ${m.role}`;
+        div.className = 'bot-msg user';
         div.textContent = m.text;
         thread.appendChild(div);
+      } else if (m.role === 'bot') {
+        const div = document.createElement('div');
+        div.className = 'bot-msg bot';
+        div.innerHTML = renderBotMd(m.text);
+        thread.appendChild(div);
+      } else if (m.role === 'actions' && Array.isArray(m.uids)) {
+        const batch = document.createElement('div');
+        batch.className = 'bot-act-batch';
+        const pendCnt = m.uids.filter(u => botActionMap[u]?.state === 'pending').length;
+        if (pendCnt >= 2) {
+          const hdr = document.createElement('div');
+          hdr.className = 'bot-act-batch-hdr';
+          hdr.innerHTML = `<span>${pendCnt} pendientes por aprobar</span>`;
+          const allBtn = document.createElement('button');
+          allBtn.type = 'button';
+          allBtn.className = 'm-btn m-btn-primary m-btn-sm';
+          allBtn.textContent = `Aprobar todas (${pendCnt})`;
+          allBtn.onclick = () => botApproveAllMsg(msgIdx);
+          hdr.appendChild(allBtn);
+          batch.appendChild(hdr);
+        }
+        m.uids.forEach(uid => {
+          const reg = botActionMap[uid];
+          if (!reg) return;
+          const info = describeAgentAction(reg.act);
+          const card = document.createElement('div');
+          card.className = `bot-act-card ${reg.state}`;
+          const stLbl = reg.state === 'pending' ? 'Pendiente' : reg.state === 'applied' ? 'Aplicada' : reg.state === 'undone' ? 'Deshecha' : 'Descartada';
+          const stCls = reg.state === 'pending' ? 'hoy' : reg.state === 'applied' ? 'now' : '';
+          card.innerHTML = `
+            <div class="m-row-between">
+              <span class="bot-act-kind">${esc(info.kind)}</span>
+              <span class="m-pill-tag ${stCls}">${esc(stLbl)}</span>
+            </div>
+            <div class="bot-act-title">${esc(info.title)}</div>
+            ${info.meta ? `<div class="bot-act-meta">${esc(info.meta)}</div>` : ''}`;
+
+          if (reg.state === 'pending') {
+            const acts = document.createElement('div');
+            acts.className = 'm-row';
+            acts.style.justifyContent = 'flex-end';
+            acts.style.marginTop = '2px';
+
+            const dBtn = document.createElement('button');
+            dBtn.type = 'button'; dBtn.className = 'm-link-btn'; dBtn.textContent = 'Descartar';
+            dBtn.onclick = () => botDiscardAction(uid);
+            acts.appendChild(dBtn);
+
+            if (['crear_tarea', 'crear_actividad_itinerario', 'crear_nota'].includes(reg.act.tipo)) {
+              const eBtn = document.createElement('button');
+              eBtn.type = 'button'; eBtn.className = 'm-btn m-btn-sm'; eBtn.textContent = 'Editar';
+              eBtn.onclick = () => botEditPendingAction(uid);
+              acts.appendChild(eBtn);
+            }
+
+            const aBtn = document.createElement('button');
+            aBtn.type = 'button'; aBtn.className = 'm-btn m-btn-primary m-btn-sm'; aBtn.textContent = 'Aprobar';
+            aBtn.onclick = () => botApproveAction(uid);
+            acts.appendChild(aBtn);
+            card.appendChild(acts);
+          } else if (reg.state === 'applied' && reg.undoFn) {
+            const acts = document.createElement('div');
+            acts.className = 'm-row';
+            acts.style.justifyContent = 'flex-end';
+            const uBtn = document.createElement('button');
+            uBtn.type = 'button'; uBtn.className = 'm-btn m-btn-sm'; uBtn.textContent = 'Deshacer';
+            uBtn.onclick = () => botUndoAction(uid);
+            acts.appendChild(uBtn);
+            card.appendChild(acts);
+          }
+          batch.appendChild(card);
+        });
+        thread.appendChild(batch);
       } else if (m.role === 'drafts' && Array.isArray(m.drafts)) {
         m.drafts.forEach((dr, dIdx) => {
           const card = document.createElement('div');
@@ -811,16 +1223,14 @@
             actions.style.marginTop = '2px';
 
             const revBtn = document.createElement('button');
-            revBtn.type = 'button';
-            revBtn.className = 'm-btn m-btn-sm';
+            revBtn.type = 'button'; revBtn.className = 'm-btn m-btn-sm';
             revBtn.textContent = hasWarn ? 'Revisar y guardar' : 'Editar';
             revBtn.onclick = () => openFinMovSheet(dr, { draftRef: { msgIdx, dIdx } });
             actions.appendChild(revBtn);
 
             if (!hasWarn) {
               const saveBtn = document.createElement('button');
-              saveBtn.type = 'button';
-              saveBtn.className = 'm-btn m-btn-primary m-btn-sm';
+              saveBtn.type = 'button'; saveBtn.className = 'm-btn m-btn-primary m-btn-sm';
               saveBtn.textContent = 'Guardar';
               saveBtn.onclick = () => quickSaveBotDraft(msgIdx, dIdx);
               actions.appendChild(saveBtn);
@@ -840,25 +1250,23 @@
     const acts = itinOrdered(itinActivitiesOf(hoyK));
     const hechos = new Set(itinerario.checks[hoyK] || []);
     const lines = [];
-
     if (acts.length) {
-      lines.push(`Itinerario de hoy (${acts.filter(a => hechos.has(a.id)).length}/${acts.length}):`);
+      lines.push(`**Itinerario de hoy (${acts.filter(a => hechos.has(a.id)).length}/${acts.length}):**`);
       acts.forEach(a => {
         const mark = hechos.has(a.id) ? '[Hecho]' : '[ ]';
         const hr = a.hora ? (a.fin ? `${a.hora}-${a.fin}` : a.hora) : 'Todo el día';
-        lines.push(`• ${mark} ${hr} · ${a.texto}`);
+        lines.push(`- ${mark} ${hr} · ${a.texto}`);
       });
     } else {
-      lines.push('Itinerario: día libre.');
+      lines.push('**Itinerario:** día libre.');
     }
-
     const pend = [...tasks.doing, ...tasks.todo];
     lines.push('');
     if (pend.length) {
-      lines.push(`Tareas pendientes (${pend.length}):`);
-      pend.slice(0, 6).forEach(t => lines.push(`• ${t.title}${t.due ? ` (vence ${t.due})` : ''}`));
+      lines.push(`**Tareas pendientes (${pend.length}):**`);
+      pend.slice(0, 6).forEach(t => lines.push(`- ${t.title}${t.due ? ` *(vence ${t.due})*` : ''}`));
     } else {
-      lines.push('Tareas: todo al día.');
+      lines.push('**Tareas:** todo al día.');
     }
     return lines.join('\n');
   }
@@ -879,21 +1287,30 @@
     renderBotThread();
 
     if (/^(que|qué)\s+tengo\s+hoy\??$/i.test(texto)) {
-      botMessages.push({ role: 'bot', text: buildLocalTodayReply() });
+      const rep = buildLocalTodayReply();
+      pushBotHistory('user', texto);
+      pushBotHistory('model', rep);
+      botMessages.push({ role: 'bot', text: rep });
       renderBotThread();
       return;
     }
 
     if (!finIsConfigured()) {
-      botMessages.push({ role: 'bot', text: 'Para usar el Bot de finanzas y recibos, configurá tu URL de Apps Script y TOKEN en Finanzas -> engranaje.' });
+      botMessages.push({ role: 'bot', text: 'Para usar el Agente Kury, configurá tu URL `/exec` de Apps Script y tu `TOKEN` en **Finanzas -> engranaje**.' });
       renderBotThread();
       return;
     }
 
-    setBotBusy(true, 'Consultando Bot...');
+    setBotBusy(true, 'Pensando...');
     try {
-      const res = await botPostApp({ accion: 'preguntar', texto });
-      handleBotResponse(res);
+      const res = await botPostApp({
+        accion: 'agente',
+        origen: 'texto',
+        texto,
+        historial: botHistory.slice(-6),
+        contexto: buildMobileWorkspaceContext(),
+      });
+      handleBotResponse(res, texto);
     } catch (err) {
       botMessages.push({ role: 'bot', text: `Error: ${err.message || err}` });
     } finally {
@@ -920,18 +1337,16 @@
         const img = new Image();
         img.onerror = () => reject(new Error('Imagen no válida.'));
         img.onload = () => {
-          const maxDim = 1600;
+          const maxDim = 1500;
           let w = img.width, h = img.height;
           if (w > maxDim || h > maxDim) {
             const sc = maxDim / Math.max(w, h);
-            w = Math.round(w * sc);
-            h = Math.round(h * sc);
+            w = Math.round(w * sc); h = Math.round(h * sc);
           }
           const c = document.createElement('canvas');
-          c.width = w;
-          c.height = h;
+          c.width = w; c.height = h;
           c.getContext('2d').drawImage(img, 0, 0, w, h);
-          const dataUrl = c.toDataURL('image/jpeg', 0.84);
+          const dataUrl = c.toDataURL('image/jpeg', 0.82);
           resolve({ mime: 'image/jpeg', data: dataUrl.split(',')[1] });
         };
         img.src = reader.result;
@@ -961,20 +1376,23 @@
     const extraText = ($('bot-input')?.value || '').trim();
     if ($('bot-input')) $('bot-input').value = '';
 
-    botMessages.push({ role: 'user', text: `Comprobante: ${file.name}${extraText ? ` — ${extraText}` : ''}` });
+    botMessages.push({ role: 'user', text: `Archivo: ${file.name}${extraText ? ` — ${extraText}` : ''}` });
     renderBotThread();
-    setBotBusy(true, 'Leyendo comprobante...');
+    setBotBusy(true, 'Analizando archivo...');
 
     try {
       const isImg = /^image\//i.test(file.type || '');
       const payloadFile = isImg ? await compressImageToBase64(file) : await fileToBase64(file);
       const res = await botPostApp({
-        accion: 'comprobante',
+        accion: 'agente',
+        origen: 'archivo',
         mime: payloadFile.mime,
         data: payloadFile.data,
         texto: extraText,
+        historial: botHistory.slice(-6),
+        contexto: buildMobileWorkspaceContext(),
       });
-      handleBotResponse(res);
+      handleBotResponse(res, extraText || `[Archivo ${file.name}]`);
     } catch (err) {
       botMessages.push({ role: 'bot', text: `No pude procesar el archivo: ${err.message || err}` });
     } finally {
@@ -1013,45 +1431,50 @@
       micRecording = true;
       $('bot-mic-btn')?.classList.add('rec');
       $('bot-orb')?.classList.add('rec');
-      if ($('bot-orb-lbl')) $('bot-orb-lbl').textContent = 'Grabando audio... tocá de nuevo para enviar';
-      showToast('Grabando audio...');
+      if ($('bot-orb-lbl')) $('bot-orb-lbl').textContent = 'Grabando nota de voz... tocá de nuevo para enviar';
+      showToast('Grabando nota de voz...');
     } catch (_) {
       showToast('Sin permiso de micrófono');
     }
   }
 
-  function encodeWav16k(chunks, origRate) {
+  // Codifica a WAV 12 kHz mono recortando silencios en las puntas (~30% más rápido de subir)
+  function encodeWav12kTrimmed(chunks, origRate) {
     let totalLen = 0;
     chunks.forEach(c => { totalLen += c.length; });
     const merged = new Float32Array(totalLen);
     let offset = 0;
     chunks.forEach(c => { merged.set(c, offset); offset += c.length; });
 
-    const targetRate = 16000;
+    const targetRate = 12000;
     const ratio = origRate / targetRate;
     const outLen = Math.max(1, Math.floor(merged.length / ratio));
-    const samples = new Int16Array(outLen);
-    for (let i = 0; i < outLen; i++) {
-      const s = Math.max(-1, Math.min(1, merged[Math.floor(i * ratio)] || 0));
+    const down = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i++) down[i] = merged[Math.floor(i * ratio)] || 0;
+
+    let ini = 0, fin = down.length - 1;
+    const thr = 0.008;
+    while (ini < fin && Math.abs(down[ini]) < thr) ini++;
+    while (fin > ini && Math.abs(down[fin]) < thr) fin--;
+    ini = Math.max(0, ini - Math.floor(targetRate * 0.12));
+    fin = Math.min(down.length - 1, fin + Math.floor(targetRate * 0.12));
+    const trimmed = down.subarray(ini, fin + 1);
+
+    const samples = new Int16Array(trimmed.length);
+    for (let i = 0; i < trimmed.length; i++) {
+      const s = Math.max(-1, Math.min(1, trimmed[i]));
       samples[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
     }
 
     const buf = new ArrayBuffer(44 + samples.length * 2);
     const v = new DataView(buf);
     const writeStr = (pos, str) => { for (let i = 0; i < str.length; i++) v.setUint8(pos + i, str.charCodeAt(i)); };
-    writeStr(0, 'RIFF');
-    v.setUint32(4, 36 + samples.length * 2, true);
-    writeStr(8, 'WAVE');
-    writeStr(12, 'fmt ');
-    v.setUint32(16, 16, true);
-    v.setUint16(20, 1, true);
-    v.setUint16(22, 1, true);
-    v.setUint32(24, targetRate, true);
-    v.setUint32(28, targetRate * 2, true);
-    v.setUint16(32, 2, true);
-    v.setUint16(34, 16, true);
-    writeStr(36, 'data');
-    v.setUint32(40, samples.length * 2, true);
+    writeStr(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true);
+    writeStr(8, 'WAVE'); writeStr(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, targetRate, true); v.setUint32(28, targetRate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    writeStr(36, 'data'); v.setUint32(40, samples.length * 2, true);
     for (let i = 0; i < samples.length; i++) v.setInt16(44 + i * 2, samples[i], true);
 
     const bytes = new Uint8Array(buf);
@@ -1072,15 +1495,26 @@
     micNode = null; micStream = null; micCtx = null;
 
     if (!micChunks.length) { setBotBusy(false); return; }
-    const wavB64 = encodeWav16k(micChunks, micSampleRate);
+    const wavB64 = encodeWav12kTrimmed(micChunks, micSampleRate);
     micChunks = [];
 
-    botMessages.push({ role: 'user', text: 'Audio enviado al asistente' });
+    const extraText = ($('bot-input')?.value || '').trim();
+    if ($('bot-input')) $('bot-input').value = '';
+
+    botMessages.push({ role: 'user', text: 'Nota de voz' + (extraText ? ` — ${extraText}` : '') });
     renderBotThread();
-    setBotBusy(true, 'Transcribiendo audio...');
+    setBotBusy(true, 'Interpretando nota de voz...');
     try {
-      const res = await botPostApp({ accion: 'comprobante', mime: 'audio/wav', data: wavB64, texto: '' });
-      handleBotResponse(res);
+      const res = await botPostApp({
+        accion: 'agente',
+        origen: 'audio',
+        mime: 'audio/wav',
+        data: wavB64,
+        texto: extraText,
+        historial: botHistory.slice(-6),
+        contexto: buildMobileWorkspaceContext(),
+      });
+      handleBotResponse(res, extraText || '[Nota de voz]');
     } catch (err) {
       botMessages.push({ role: 'bot', text: `Error con el audio: ${err.message || err}` });
     } finally {
@@ -1099,18 +1533,46 @@
     });
     const txt = await resp.text();
     let parsed;
-    try { parsed = JSON.parse(txt); } catch (_) { throw new Error('Respuesta inesperada de Apps Script. Revisá la URL /exec y permisos públicos del despliegue.'); }
-    if (!parsed.ok) throw new Error(parsed.error || 'Error desconocido en Apps Script.');
+    try { parsed = JSON.parse(txt); } catch (_) { throw new Error('Respuesta inesperada de Apps Script. Verificá haber publicado una Nueva Versión de la implementación /exec.'); }
+    if (!parsed.ok) throw new Error(parsed.error || 'Error en Apps Script.');
     return parsed;
   }
 
-  function handleBotResponse(res) {
-    if (res.tipo === 'respuesta') {
-      botMessages.push({ role: 'bot', text: res.respuesta || 'Sin respuesta.' });
-    } else if (res.tipo === 'borradores' && Array.isArray(res.borradores) && res.borradores.length) {
-      botMessages.push({ role: 'drafts', drafts: res.borradores });
-    } else {
-      botMessages.push({ role: 'bot', text: 'No se detectaron movimientos ni respuestas.' });
+  function handleBotResponse(res, userText) {
+    const acciones = Array.isArray(res.acciones) ? res.acciones : [];
+    const borradores = Array.isArray(res.borradores) ? res.borradores : [];
+    const modoAcc = res.modo_acciones || 'directo';
+    const respTxt = res.respuesta || (borradores.length ? 'Revisá el movimiento detectado abajo.' : '');
+
+    if (userText) pushBotHistory('user', userText);
+    if (respTxt) {
+      pushBotHistory('model', respTxt);
+      botMessages.push({ role: 'bot', text: respTxt });
+    }
+
+    if (acciones.length) {
+      const uids = [];
+      acciones.forEach(act => {
+        const uid = act.uid || genId('act_');
+        act.uid = uid;
+        let state = 'pending';
+        let undoFn = null;
+        if (modoAcc !== 'aprobar') {
+          undoFn = applyAgentActionReal(act);
+          state = 'applied';
+        }
+        botActionMap[uid] = { act, state, undoFn };
+        uids.push(uid);
+      });
+      botMessages.push({ role: 'actions', uids });
+    }
+
+    if (borradores.length) {
+      botMessages.push({ role: 'drafts', drafts: borradores });
+    }
+
+    if (!respTxt && !acciones.length && !borradores.length) {
+      botMessages.push({ role: 'bot', text: 'Listo.' });
     }
   }
 
@@ -1899,6 +2361,7 @@
     editingItin = null;
     closeSheet('sheet-itin');
     persistAll();
+    markPendingEditedIfAny();
   }
 
   function requestDeleteItin() {
@@ -2432,6 +2895,7 @@
     editingTask = null;
     closeSheet('sheet-task');
     persistAll();
+    markPendingEditedIfAny();
   }
 
   function deleteTaskFromSheet() {

@@ -541,11 +541,16 @@ def _fin_resultado(movs, listas):
     return {'ok': True, 'movimientos': movs, 'listas': dict(listas, tipos=list(_FIN_TIPOS))}
 
 def _fin_error(e):
+    import socket
     import urllib.error
     if isinstance(e, ValueError) and str(e) == 'no_configurado':
         return {'ok': False, 'error': 'Falta configurar la conexión con Google (botón ⚙).'}
-    if isinstance(e, (urllib.error.URLError, TimeoutError, OSError)) and not isinstance(e, PermissionError):
-        return {'ok': False, 'error': 'No hay conexión con Google. Revisá internet y probá de nuevo.'}
+    if isinstance(e, urllib.error.HTTPError):
+        return {'ok': False, 'error': f'Apps Script devolvió HTTP {e.code}. Revisá que la implementación tenga acceso «Cualquier persona» y Nueva versión.'}
+    if isinstance(e, (TimeoutError, socket.timeout)) or 'timed out' in str(e).lower():
+        return {'ok': False, 'error': 'Apps Script tardó demasiado en responder (timeout). Verificá haber publicado «Nueva versión» en Implementar -> Administrar implementaciones.'}
+    if isinstance(e, (urllib.error.URLError, OSError)) and not isinstance(e, PermissionError):
+        return {'ok': False, 'error': f'No se pudo conectar con Google ({getattr(e, "reason", e)}).'}
     return {'ok': False, 'error': str(e)}
 
 # ── CURSOS: IMPORTACIÓN DE PLAYLISTS DE YOUTUBE ──────────────────────────────
@@ -1242,10 +1247,35 @@ class Api:
                 print('Error al eliminar movimiento:', e)
                 return _fin_error(e)
 
-    def finanzas_preguntar(self, texto):
-        """Pregunta en lenguaje libre (mismo cerebro que el bot de Telegram)."""
+    def agente_consultar(self, payload):
+        """Consulta unificada al Agente Kury v2 Turbo (texto, audio WAV, imagen o PDF + contexto vivo + historial)."""
         try:
-            return _fin_post({'accion': 'preguntar', 'texto': str(texto or '')[:300]}, timeout=60)
+            p = payload if isinstance(payload, dict) else {}
+            cuerpo = {
+                'accion': 'agente',
+                'origen': str(p.get('origen') or 'texto'),
+                'texto': str(p.get('texto') or '')[:6000],
+                'historial': p.get('historial') if isinstance(p.get('historial'), list) else [],
+                'contexto': p.get('contexto') if isinstance(p.get('contexto'), dict) else {},
+            }
+            if p.get('data'):
+                mime = str(p.get('mime') or '').lower()
+                if mime == 'image/jpg':
+                    mime = 'image/jpeg'
+                datos_b64 = str(p.get('data') or '')
+                if len(datos_b64) > 14 * 1024 * 1024:
+                    return {'ok': False, 'error': 'El archivo es muy grande (máximo 10 MB).'}
+                cuerpo['mime'] = mime
+                cuerpo['data'] = datos_b64
+            return _fin_post(cuerpo, timeout=60)
+        except Exception as e:
+            print('Error en agente_consultar:', e)
+            return _fin_error(e)
+
+    def finanzas_preguntar(self, texto):
+        """Pregunta en lenguaje libre (compatible con llamadas previas)."""
+        try:
+            return _fin_post({'accion': 'preguntar', 'texto': str(texto or '')[:6000]}, timeout=90)
         except Exception as e:
             print('Error al preguntar:', e)
             return _fin_error(e)
@@ -1279,7 +1309,7 @@ class Api:
             if not datos or len(datos) > 14 * 1024 * 1024:
                 return {'ok': False, 'error': 'La imagen es muy grande (máximo 10 MB).'}
             return _fin_post({'accion': 'comprobante', 'mime': mime, 'data': datos,
-                              'texto': str(texto or '')[:300]}, timeout=120)
+                              'texto': str(texto or '')[:6000]}, timeout=120)
         except Exception as e:
             print('Error con la imagen pegada:', e)
             return _fin_error(e)

@@ -287,7 +287,7 @@ def generate_icons():
 
 
 def main():
-    ver_name = (os.environ.get('MOBILE_VERSION') or '1.0.1').strip()
+    ver_name = (os.environ.get('MOBILE_VERSION') or '1.0.2').strip()
     run_num = int(os.environ.get('GITHUB_RUN_NUMBER') or '2')
     ver_code = 10000 + run_num
     patch_build_gradle(ver_name, ver_code)
