@@ -1,18 +1,822 @@
 """Prepara el proyecto Android generado por Capacitor durante el build de GitHub Actions:
 1. Ajusta versionCode (incremental con GITHUB_RUN_NUMBER) y versionName en app/build.gradle.
-2. Agrega permisos de audio en AndroidManifest.xml para notas de voz del Bot de recibos.
-3. Configura barra de estado y navegacion en negro humo (#070709) en styles.xml.
-4. Extrae el emblema real de ../logo.ico (sin su cuadrado negro) y genera iconos adaptativos
+2. Agrega permisos de audio y de autoinstalacion de actualizaciones (REQUEST_INSTALL_PACKAGES),
+   verifica FileProvider + file_paths.xml para cache de APKs, y registra Kury en el menu
+   Compartir de Android (ACTION_SEND / ACTION_SEND_MULTIPLE) en AndroidManifest.xml.
+3. Inyecta en MainActivity.java el lector nativo de archivos compartidos (KuryShareNative) y el
+   descargador/instalador nativo de actualizaciones OTA desde GitHub Releases (KuryUpdateNative).
+4. Asegura que share-bridge.js y update-bridge.js esten enlazados en index.html (tanto en www/
+   como en assets/public/).
+5. Configura barra de estado y navegacion en negro humo (#070709) en styles.xml.
+6. Extrae el emblema real de ../logo.ico (sin su cuadrado negro) y genera iconos adaptativos
    con fondo grafito sutil para mantener la silueta redonda/squircle sobre fondos oscuros.
 """
 import glob
 import math
 import os
 import re
+import shutil
+import sys
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 MOBILE_DIR = os.path.abspath(os.path.dirname(__file__))
+WWW_DIR = os.path.join(MOBILE_DIR, 'www')
 ANDROID_APP_DIR = os.path.join(MOBILE_DIR, 'android', 'app')
+
+SHARE_INTENT_FILTERS_XML = """            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+"""
+
+FALLBACK_PROVIDER_XML = """        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+"""
+
+MAIN_ACTIVITY_JAVA_TEMPLATE = r"""package __PACKAGE_NAME__;
+
+import android.content.ClipData;
+import android.content.ContentResolver;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.OpenableColumns;
+import android.provider.Settings;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import android.webkit.MimeTypeMap;
+import android.webkit.ValueCallback;
+import android.webkit.WebView;
+
+import androidx.core.content.FileProvider;
+
+import com.getcapacitor.Bridge;
+import com.getcapacitor.BridgeActivity;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+public class MainActivity extends BridgeActivity {
+
+    private static final int MAX_SHARE_BYTES = 15 * 1024 * 1024;
+    private static final String CONSUMED_KEY = "__kury_share_consumed";
+    private static final String ALLOWED_REPO_PREFIX = "https://github.com/lautaromelendez/kury/";
+    private static final String ALLOWED_CDN_PREFIX = "https://objects.githubusercontent.com/";
+    private static final List<String> SHARE_QUEUE = new ArrayList<>();
+
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private boolean jsBridgeAdded = false;
+    private boolean deliverScheduled = false;
+    private long lastScheduleTs = 0L;
+
+    private volatile boolean updateDownloading = false;
+    private volatile boolean cancelUpdateFlag = false;
+    private volatile boolean waitingInstallPermission = false;
+
+    public class KuryShareJsBridge {
+        @JavascriptInterface
+        public String consumePendingShare() {
+            synchronized (SHARE_QUEUE) {
+                if (SHARE_QUEUE.isEmpty()) return "";
+                return SHARE_QUEUE.remove(0);
+            }
+        }
+
+        @JavascriptInterface
+        public boolean hasPendingShare() {
+            synchronized (SHARE_QUEUE) {
+                return !SHARE_QUEUE.isEmpty();
+            }
+        }
+    }
+
+    public class KuryUpdateJsBridge {
+        @JavascriptInterface
+        public String getAppVersion() {
+            return readVersionName();
+        }
+
+        @JavascriptInterface
+        public int getAppVersionCode() {
+            return readVersionCode();
+        }
+
+        @JavascriptInterface
+        public boolean canInstallPackages() {
+            return canInstallApks();
+        }
+
+        @JavascriptInterface
+        public void startUpdateDownload(final String downloadUrl, final String targetVersion) {
+            if (updateDownloading) return;
+            final String cleanUrl = downloadUrl != null ? downloadUrl.trim() : "";
+            String lower = cleanUrl.toLowerCase(Locale.US);
+            if (!lower.startsWith(ALLOWED_REPO_PREFIX) && !lower.startsWith(ALLOWED_CDN_PREFIX)) {
+                emitUpdateEvent("error", 0L, 0L, 0, "URL de actualización no autorizada.");
+                return;
+            }
+            updateDownloading = true;
+            cancelUpdateFlag = false;
+            waitingInstallPermission = false;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    downloadApkWorker(cleanUrl);
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void cancelUpdateDownload() {
+            cancelUpdateFlag = true;
+        }
+
+        @JavascriptInterface
+        public void installReadyApk() {
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    File apkFile = getReadyApkFile();
+                    if (!apkFile.exists() || apkFile.length() < 102400L) {
+                        emitUpdateEvent("error", 0L, 0L, 0, "El APK descargado ya no está en caché. Volvé a descargarlo.");
+                        return;
+                    }
+                    promptInstallOrPermission(apkFile);
+                }
+            });
+        }
+    }
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        ensureJsBridge();
+        captureShareIntent(getIntent());
+    }
+
+    @Override
+    public void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        ensureJsBridge();
+        captureShareIntent(intent);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        ensureJsBridge();
+        publishVersionFallbackToJs();
+
+        boolean pendingShare;
+        synchronized (SHARE_QUEUE) {
+            pendingShare = !SHARE_QUEUE.isEmpty();
+        }
+        if (pendingShare) {
+            scheduleDeliver(0);
+        }
+
+        if (waitingInstallPermission && canInstallApks()) {
+            waitingInstallPermission = false;
+            File ready = getReadyApkFile();
+            if (ready.exists() && ready.length() >= 102400L) {
+                launchPackageInstaller(ready);
+            }
+        }
+    }
+
+    private void ensureJsBridge() {
+        if (jsBridgeAdded) return;
+        Bridge b = getBridge();
+        if (b == null) return;
+        WebView wv = b.getWebView();
+        if (wv == null) return;
+        try {
+            wv.addJavascriptInterface(new KuryShareJsBridge(), "KuryShareNative");
+            wv.addJavascriptInterface(new KuryUpdateJsBridge(), "KuryUpdateNative");
+            jsBridgeAdded = true;
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void publishVersionFallbackToJs() {
+        Bridge b = getBridge();
+        WebView wv = (b != null) ? b.getWebView() : null;
+        if (wv == null) return;
+        final String ver = readVersionName();
+        wv.evaluateJavascript("window.__kuryNativeVersion=" + JSONObject.quote(ver) + ";", null);
+    }
+
+    private String readVersionName() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (pi != null && pi.versionName != null && !pi.versionName.trim().isEmpty()) {
+                return pi.versionName.trim();
+            }
+        } catch (Exception ignored) {
+        }
+        return "1.0.3";
+    }
+
+    private int readVersionCode() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (pi != null) {
+                if (Build.VERSION.SDK_INT >= 28) {
+                    return (int) pi.getLongVersionCode();
+                }
+                return pi.versionCode;
+            }
+        } catch (Exception ignored) {
+        }
+        return 0;
+    }
+
+    private boolean canInstallApks() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                return getPackageManager().canRequestPackageInstalls();
+            } catch (Exception e) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private File getUpdatesDir() {
+        File dir = new File(getCacheDir(), "updates");
+        if (!dir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    private File getReadyApkFile() {
+        return new File(getUpdatesDir(), "kury-update.apk");
+    }
+
+    private String resolveProviderAuthority() {
+        String tpl = "__PROVIDER_AUTHORITY_TEMPLATE__";
+        return tpl.replace("${applicationId}", getPackageName());
+    }
+
+    private void downloadApkWorker(String initialUrl) {
+        File dir = getUpdatesDir();
+        File partFile = new File(dir, "kury-update.apk.part");
+        File finalFile = getReadyApkFile();
+        if (partFile.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            partFile.delete();
+        }
+
+        HttpURLConnection conn = null;
+        InputStream in = null;
+        FileOutputStream out = null;
+        try {
+            URL currentUrl = new URL(initialUrl);
+            for (int hop = 0; hop < 6; hop++) {
+                if (!"https".equalsIgnoreCase(currentUrl.getProtocol())) {
+                    throw new Exception("Solo se permiten descargas HTTPS.");
+                }
+                conn = (HttpURLConnection) currentUrl.openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(20000);
+                conn.setReadTimeout(45000);
+                conn.setRequestProperty("User-Agent", "KuryMobile/" + readVersionName());
+                conn.setRequestProperty("Accept", "application/octet-stream,*/*");
+
+                int code = conn.getResponseCode();
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    String loc = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    conn = null;
+                    if (loc == null || loc.trim().isEmpty()) {
+                        throw new Exception("Redirección de descarga inválida.");
+                    }
+                    currentUrl = new URL(currentUrl, loc.trim());
+                    continue;
+                }
+                break;
+            }
+
+            if (conn == null) {
+                throw new Exception("Demasiadas redirecciones al descargar el APK.");
+            }
+            int status = conn.getResponseCode();
+            if (status != 200) {
+                throw new Exception("GitHub devolvió HTTP " + status + " al bajar el APK.");
+            }
+
+            long totalBytes = -1L;
+            String clHeader = conn.getHeaderField("Content-Length");
+            if (clHeader != null && !clHeader.trim().isEmpty()) {
+                try {
+                    totalBytes = Long.parseLong(clHeader.trim());
+                } catch (Exception ignored) {
+                }
+            }
+
+            in = conn.getInputStream();
+            out = new FileOutputStream(partFile);
+            byte[] buf = new byte[32768];
+            long downloaded = 0L;
+            long lastEmit = 0L;
+            int n;
+
+            emitUpdateEvent("progress", 0L, totalBytes > 0 ? totalBytes : 0L, 0, "");
+
+            while ((n = in.read(buf)) != -1) {
+                if (cancelUpdateFlag) {
+                    try { out.close(); } catch (Exception ignored) {}
+                    out = null;
+                    //noinspection ResultOfMethodCallIgnored
+                    partFile.delete();
+                    emitUpdateEvent("cancelled", 0L, 0L, 0, "");
+                    return;
+                }
+                out.write(buf, 0, n);
+                downloaded += n;
+
+                long now = System.currentTimeMillis();
+                if (now - lastEmit >= 150L) {
+                    lastEmit = now;
+                    int pct = (totalBytes > 0) ? (int) Math.min(99L, (downloaded * 100L) / totalBytes) : 0;
+                    emitUpdateEvent("progress", downloaded, totalBytes > 0 ? totalBytes : 0L, pct, "");
+                }
+            }
+            out.flush();
+            out.close();
+            out = null;
+
+            if (downloaded < 102400L || !hasValidZipMagic(partFile)) {
+                //noinspection ResultOfMethodCallIgnored
+                partFile.delete();
+                throw new Exception("El archivo descargado está incompleto o no es un APK válido.");
+            }
+
+            if (finalFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                finalFile.delete();
+            }
+            if (!partFile.renameTo(finalFile)) {
+                copyFileFallback(partFile, finalFile);
+                //noinspection ResultOfMethodCallIgnored
+                partFile.delete();
+            }
+
+            emitUpdateEvent("progress", downloaded, downloaded, 100, "");
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    promptInstallOrPermission(finalFile);
+                }
+            });
+        } catch (Exception e) {
+            //noinspection ResultOfMethodCallIgnored
+            partFile.delete();
+            emitUpdateEvent("error", 0L, 0L, 0, "Falló la descarga: " + e.getMessage());
+        } finally {
+            updateDownloading = false;
+            if (out != null) {
+                try { out.close(); } catch (Exception ignored) {}
+            }
+            if (in != null) {
+                try { in.close(); } catch (Exception ignored) {}
+            }
+            if (conn != null) {
+                try { conn.disconnect(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private boolean hasValidZipMagic(File f) {
+        FileInputStream fis = null;
+        try {
+            fis = new FileInputStream(f);
+            byte[] hdr = new byte[4];
+            if (fis.read(hdr) != 4) return false;
+            return hdr[0] == 0x50 && hdr[1] == 0x4B && hdr[2] == 0x03 && hdr[3] == 0x04;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (fis != null) {
+                try { fis.close(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private void copyFileFallback(File src, File dst) throws Exception {
+        FileInputStream fis = null;
+        FileOutputStream fos = null;
+        try {
+            fis = new FileInputStream(src);
+            fos = new FileOutputStream(dst);
+            byte[] buf = new byte[32768];
+            int n;
+            while ((n = fis.read(buf)) != -1) {
+                fos.write(buf, 0, n);
+            }
+            fos.flush();
+        } finally {
+            if (fos != null) try { fos.close(); } catch (Exception ignored) {}
+            if (fis != null) try { fis.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    private void promptInstallOrPermission(File apkFile) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !canInstallApks()) {
+            waitingInstallPermission = true;
+            emitUpdateEvent("permission", apkFile.length(), apkFile.length(), 100, "");
+            try {
+                Intent permIntent = new Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName())
+                );
+                permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(permIntent);
+            } catch (Exception e) {
+                launchPackageInstaller(apkFile);
+            }
+            return;
+        }
+        launchPackageInstaller(apkFile);
+    }
+
+    private void launchPackageInstaller(File apkFile) {
+        try {
+            Uri apkUri = FileProvider.getUriForFile(this, resolveProviderAuthority(), apkFile);
+            Intent install = new Intent(Intent.ACTION_VIEW);
+            install.setDataAndType(apkUri, "application/vnd.android.package-archive");
+            install.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            emitUpdateEvent("installing", apkFile.length(), apkFile.length(), 100, "");
+            startActivity(install);
+        } catch (Exception e) {
+            emitUpdateEvent("error", 0L, 0L, 0, "No se pudo abrir el instalador de Android: " + e.getMessage());
+        }
+    }
+
+    private void emitUpdateEvent(String state, long downloaded, long total, int percent, String errorMsg) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("state", state);
+            obj.put("downloaded", downloaded);
+            obj.put("total", total);
+            obj.put("percent", percent);
+            if (errorMsg != null && !errorMsg.isEmpty()) {
+                obj.put("error", errorMsg);
+            }
+            final String payload = obj.toString();
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    Bridge b = getBridge();
+                    WebView wv = (b != null) ? b.getWebView() : null;
+                    if (wv != null) {
+                        wv.evaluateJavascript(
+                            "if(typeof window.__kuryOnUpdateEvent==='function')window.__kuryOnUpdateEvent(" + JSONObject.quote(payload) + ");",
+                            null
+                        );
+                    }
+                }
+            });
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void captureShareIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            return;
+        }
+        if (intent.getBooleanExtra(CONSUMED_KEY, false)) {
+            return;
+        }
+        intent.putExtra(CONSUMED_KEY, true);
+
+        final String intentType = intent.getType() != null ? intent.getType() : "";
+        final CharSequence extraTextCs = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        final String extraText = extraTextCs != null ? extraTextCs.toString().trim() : "";
+        final CharSequence extraSubjCs = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT);
+        final String extraSubj = extraSubjCs != null ? extraSubjCs.toString().trim() : "";
+
+        final List<Uri> uris = new ArrayList<>();
+        if (Intent.ACTION_SEND.equals(action)) {
+            Uri single = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (single == null && intent.getClipData() != null && intent.getClipData().getItemCount() > 0) {
+                single = intent.getClipData().getItemAt(0).getUri();
+            }
+            if (single != null) {
+                uris.add(single);
+            }
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            ArrayList<Uri> multi = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (multi != null) {
+                for (Uri u : multi) {
+                    if (u != null) uris.add(u);
+                }
+            }
+            if (uris.isEmpty() && intent.getClipData() != null) {
+                ClipData cd = intent.getClipData();
+                for (int i = 0; i < cd.getItemCount(); i++) {
+                    Uri u = cd.getItemAt(i).getUri();
+                    if (u != null) uris.add(u);
+                }
+            }
+        }
+
+        Intent clean = new Intent(Intent.ACTION_MAIN);
+        clean.putExtra(CONSUMED_KEY, true);
+        setIntent(clean);
+
+        if (uris.isEmpty()) {
+            String combinedText = extraText;
+            if (!extraSubj.isEmpty() && !combinedText.contains(extraSubj)) {
+                combinedText = combinedText.isEmpty() ? extraSubj : (extraSubj + "\n" + combinedText);
+            }
+            if (!combinedText.isEmpty()) {
+                enqueueShareJson(buildTextJson(combinedText));
+                scheduleDeliver(0);
+            }
+            return;
+        }
+
+        final ContentResolver resolver = getContentResolver();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                for (Uri u : uris) {
+                    String itemJson = readUriAsJson(resolver, u, intentType);
+                    if (itemJson != null && !itemJson.isEmpty()) {
+                        enqueueShareJson(itemJson);
+                    }
+                }
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        scheduleDeliver(0);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private String readUriAsJson(ContentResolver resolver, Uri uri, String fallbackMime) {
+        try {
+            String mime = resolver.getType(uri);
+            if (mime == null || mime.trim().isEmpty() || mime.contains("*")) {
+                mime = fallbackMime != null ? fallbackMime.trim() : "";
+            }
+            mime = mime.toLowerCase(Locale.US);
+
+            String displayName = "";
+            Cursor cursor = null;
+            try {
+                cursor = resolver.query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null);
+                if (cursor != null && cursor.moveToFirst()) {
+                    int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    if (idx >= 0 && !cursor.isNull(idx)) {
+                        displayName = cursor.getString(idx);
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (cursor != null) {
+                    try { cursor.close(); } catch (Exception ignored) {}
+                }
+            }
+
+            if (displayName == null) displayName = "";
+            displayName = displayName.trim();
+
+            if (displayName.isEmpty()) {
+                String lastSeg = uri.getLastPathSegment();
+                if (lastSeg != null && lastSeg.contains(".")) {
+                    int slash = lastSeg.lastIndexOf('/');
+                    displayName = slash >= 0 ? lastSeg.substring(slash + 1) : lastSeg;
+                }
+            }
+
+            String lowerName = displayName.toLowerCase(Locale.US);
+            if (mime.isEmpty() || mime.contains("*") || "application/octet-stream".equals(mime)) {
+                if (lowerName.endsWith(".pdf")) mime = "application/pdf";
+                else if (lowerName.endsWith(".png")) mime = "image/png";
+                else if (lowerName.endsWith(".webp")) mime = "image/webp";
+                else if (lowerName.endsWith(".heic") || lowerName.endsWith(".heif")) mime = "image/heic";
+                else mime = "image/jpeg";
+            }
+            if ("image/jpg".equals(mime)) mime = "image/jpeg";
+
+            if (displayName.isEmpty()) {
+                String ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime);
+                if (ext == null || ext.isEmpty()) {
+                    ext = "application/pdf".equals(mime) ? "pdf" : ("image/png".equals(mime) ? "png" : "jpg");
+                }
+                displayName = ("application/pdf".equals(mime) ? "comprobante." : "captura.") + ext;
+            }
+
+            InputStream in = resolver.openInputStream(uri);
+            if (in == null) {
+                return buildErrorJson("No se pudo abrir el archivo compartido.");
+            }
+            byte[] rawBytes;
+            try {
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                int total = 0;
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    total += n;
+                    if (total > MAX_SHARE_BYTES) {
+                        return buildErrorJson("El archivo compartido supera el límite de 15 MB.");
+                    }
+                    bos.write(buf, 0, n);
+                }
+                rawBytes = bos.toByteArray();
+            } finally {
+                try { in.close(); } catch (Exception ignored) {}
+            }
+
+            if (rawBytes.length == 0) {
+                return buildErrorJson("El archivo compartido está vacío.");
+            }
+
+            if (mime.contains("heic") || mime.contains("heif")) {
+                try {
+                    Bitmap bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length);
+                    if (bmp != null) {
+                        ByteArrayOutputStream jpgOut = new ByteArrayOutputStream();
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 86, jpgOut);
+                        bmp.recycle();
+                        rawBytes = jpgOut.toByteArray();
+                        mime = "image/jpeg";
+                        if (!displayName.toLowerCase(Locale.US).endsWith(".jpg")) {
+                            displayName = displayName + ".jpg";
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+
+            String b64 = Base64.encodeToString(rawBytes, Base64.NO_WRAP);
+            JSONObject obj = new JSONObject();
+            obj.put("kind", "file");
+            obj.put("name", displayName);
+            obj.put("mime", mime);
+            obj.put("base64", b64);
+            return obj.toString();
+        } catch (Exception e) {
+            return buildErrorJson("No se pudo leer el comprobante compartido: " + e.getMessage());
+        }
+    }
+
+    private void enqueueShareJson(String json) {
+        if (json == null || json.isEmpty()) return;
+        synchronized (SHARE_QUEUE) {
+            SHARE_QUEUE.add(json);
+        }
+    }
+
+    private String buildTextJson(String text) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("kind", "text");
+            obj.put("text", text);
+            return obj.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private String buildErrorJson(String msg) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("kind", "error");
+            obj.put("error", msg);
+            return obj.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private void scheduleDeliver(final int attempt) {
+        long now = System.currentTimeMillis();
+        if (attempt == 0 && deliverScheduled && (now - lastScheduleTs < 4000L)) return;
+        if (attempt > 30) {
+            deliverScheduled = false;
+            return;
+        }
+        deliverScheduled = true;
+        lastScheduleTs = now;
+        long delayMs = (attempt == 0) ? 60L : 320L;
+        mainHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                boolean hasItems;
+                synchronized (SHARE_QUEUE) {
+                    hasItems = !SHARE_QUEUE.isEmpty();
+                }
+                if (!hasItems) {
+                    deliverScheduled = false;
+                    return;
+                }
+                ensureJsBridge();
+                Bridge b = getBridge();
+                final WebView wv = (b != null) ? b.getWebView() : null;
+                if (wv == null) {
+                    scheduleDeliver(attempt + 1);
+                    return;
+                }
+                String probeJs = "(function(){"
+                    + "if(!window.__kuryShareBridgeReady) return 'WAIT';"
+                    + "if(window.KuryShareNative && typeof window.__kuryCheckNativeShare==='function'){"
+                    + "window.__kuryCheckNativeShare(); return 'PULLED';}"
+                    + "if(typeof window.__kuryReceiveShare==='function') return 'PUSH';"
+                    + "return 'WAIT';"
+                    + "})()";
+                wv.evaluateJavascript(probeJs, new ValueCallback<String>() {
+                    @Override
+                    public void onReceiveValue(String val) {
+                        String clean = val != null ? val.replace("\"", "").trim() : "";
+                        if ("PULLED".equals(clean)) {
+                            boolean stillPending;
+                            synchronized (SHARE_QUEUE) {
+                                stillPending = !SHARE_QUEUE.isEmpty();
+                            }
+                            if (stillPending) {
+                                scheduleDeliver(attempt + 1);
+                            } else {
+                                deliverScheduled = false;
+                            }
+                        } else if ("PUSH".equals(clean)) {
+                            String nextItem = null;
+                            boolean more;
+                            synchronized (SHARE_QUEUE) {
+                                if (!SHARE_QUEUE.isEmpty()) {
+                                    nextItem = SHARE_QUEUE.remove(0);
+                                }
+                                more = !SHARE_QUEUE.isEmpty();
+                            }
+                            if (nextItem != null) {
+                                wv.evaluateJavascript("window.__kuryReceiveShare(" + JSONObject.quote(nextItem) + ");", null);
+                            }
+                            if (more) {
+                                scheduleDeliver(attempt + 1);
+                            } else {
+                                deliverScheduled = false;
+                            }
+                        } else {
+                            scheduleDeliver(attempt + 1);
+                        }
+                    }
+                });
+            }
+        }, delayMs);
+    }
+}
+"""
 
 
 def patch_build_gradle(version_name, version_code):
@@ -30,28 +834,183 @@ def patch_build_gradle(version_name, version_code):
         f.write(txt)
 
 
+def _ensure_cache_path_in_xml(xml_res_name):
+    res_xml_dir = os.path.join(ANDROID_APP_DIR, 'src', 'main', 'res', 'xml')
+    os.makedirs(res_xml_dir, exist_ok=True)
+    fp_path = os.path.join(res_xml_dir, f'{xml_res_name}.xml')
+    if not os.path.isfile(fp_path):
+        content = (
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n'
+            '    <external-path name="my_images" path="." />\n'
+            '    <cache-path name="kury_cache" path="." />\n'
+            '    <files-path name="kury_files" path="." />\n'
+            '</paths>\n'
+        )
+        with open(fp_path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(content)
+        print(f'res/xml/{xml_res_name}.xml creado con cache-path para actualizaciones.')
+        return
+
+    with open(fp_path, 'r', encoding='utf-8') as f:
+        txt = f.read()
+    has_root_cache = bool(re.search(r'<cache-path\b[^>]*path="(\.|/|)"', txt))
+    has_upd_cache = 'path="updates"' in txt or 'path="updates/"' in txt
+    if not has_root_cache and not has_upd_cache:
+        idx = txt.rfind('</paths>')
+        if idx != -1:
+            txt = txt[:idx] + '    <cache-path name="kury_updates_cache" path="." />\n' + txt[idx:]
+            with open(fp_path, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(txt)
+            print(f'res/xml/{xml_res_name}.xml actualizado con cache-path.')
+
+
 def patch_manifest_permissions():
     manifest_path = os.path.join(ANDROID_APP_DIR, 'src', 'main', 'AndroidManifest.xml')
+    authority_tpl = '${applicationId}.fileprovider'
     if not os.path.isfile(manifest_path):
-        return
+        return authority_tpl
+
     with open(manifest_path, 'r', encoding='utf-8') as f:
         xml = f.read()
 
+    changed = False
     needed = [
+        'android.permission.INTERNET',
         'android.permission.RECORD_AUDIO',
         'android.permission.MODIFY_AUDIO_SETTINGS',
+        'android.permission.REQUEST_INSTALL_PACKAGES',
     ]
     to_add = [p for p in needed if p not in xml]
-    if not to_add:
-        return
+    if to_add:
+        lines = ''.join(f'    <uses-permission android:name="{p}" />\n' for p in to_add)
+        idx = xml.find('<application')
+        if idx != -1:
+            xml = xml[:idx] + lines + xml[idx:]
+            changed = True
+            print(f'AndroidManifest.xml actualizado con permisos: {", ".join(to_add)}')
 
-    lines = ''.join(f'    <uses-permission android:name="{p}" />\n' for p in to_add)
-    idx = xml.find('<application')
-    if idx != -1:
-        xml = xml[:idx] + lines + xml[idx:]
+    if 'android.intent.action.SEND' not in xml:
+        pattern = re.compile(
+            r'(<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*>.*?)(\s*</activity>)',
+            re.DOTALL,
+        )
+        m = pattern.search(xml)
+        if m:
+            xml = xml[:m.start(2)] + '\n' + SHARE_INTENT_FILTERS_XML + m.group(2) + xml[m.end(2):]
+            changed = True
+            print('AndroidManifest.xml actualizado con intent-filters de Compartir (ACTION_SEND / SEND_MULTIPLE).')
+
+    prov_match = re.search(
+        r'<provider\b[^>]*android:name="androidx\.core\.content\.FileProvider"[^>]*>(.*?)</provider>',
+        xml,
+        re.DOTALL,
+    )
+    if prov_match:
+        prov_block = prov_match.group(0)
+        m_auth = re.search(r'android:authorities="([^"]+)"', prov_block)
+        if m_auth:
+            authority_tpl = m_auth.group(1).strip()
+        m_res = re.search(r'android:resource="@xml/([A-Za-z0-9_]+)"', prov_block)
+        xml_res_name = m_res.group(1) if m_res else 'file_paths'
+        _ensure_cache_path_in_xml(xml_res_name)
+    else:
+        app_end = xml.rfind('</application>')
+        if app_end != -1:
+            xml = xml[:app_end] + '\n' + FALLBACK_PROVIDER_XML + xml[app_end:]
+            changed = True
+            print('AndroidManifest.xml actualizado con FileProvider para actualizaciones.')
+        _ensure_cache_path_in_xml('file_paths')
+
+    if changed:
         with open(manifest_path, 'w', encoding='utf-8', newline='\n') as f:
             f.write(xml)
-        print(f'AndroidManifest.xml actualizado con permisos: {", ".join(to_add)}')
+
+    return authority_tpl
+
+
+def patch_main_activity(provider_authority_tpl):
+    java_root = os.path.join(ANDROID_APP_DIR, 'src', 'main', 'java')
+    if not os.path.isdir(java_root):
+        return
+
+    candidates = glob.glob(os.path.join(java_root, '**', 'MainActivity.*'), recursive=True)
+    if not candidates:
+        print('No se encontro MainActivity en', java_root)
+        return
+
+    src_file = candidates[0]
+    with open(src_file, 'r', encoding='utf-8') as f:
+        orig = f.read()
+
+    m_pkg = re.search(r'^\s*package\s+([A-Za-z0-9_.]+)\s*;?', orig, re.MULTILINE)
+    if not m_pkg:
+        raise RuntimeError(f'No se pudo detectar el package en {src_file}')
+    pkg_name = m_pkg.group(1)
+
+    target_dir = os.path.dirname(src_file)
+    for c in candidates:
+        if c.endswith('.kt') and os.path.isfile(c):
+            os.remove(c)
+            print('MainActivity.kt reemplazado por MainActivity.java con soporte Compartir + Actualizador.')
+
+    java_out_path = os.path.join(target_dir, 'MainActivity.java')
+    java_code = (
+        MAIN_ACTIVITY_JAVA_TEMPLATE
+        .replace('__PACKAGE_NAME__', pkg_name)
+        .replace('__PROVIDER_AUTHORITY_TEMPLATE__', provider_authority_tpl)
+    )
+    with open(java_out_path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(java_code)
+    print(f'MainActivity.java actualizado con Compartir + Actualizador OTA ({pkg_name}).')
+
+
+def _inject_bridge_script_tags(html_path):
+    if not os.path.isfile(html_path):
+        return []
+    with open(html_path, 'r', encoding='utf-8') as f:
+        html = f.read()
+
+    added = []
+    for script_name in ('share-bridge.js', 'update-bridge.js'):
+        if script_name in html:
+            continue
+        tag = f'  <script src="{script_name}"></script>\n'
+        idx = html.rfind('</body>')
+        if idx != -1:
+            html = html[:idx] + tag + html[idx:]
+        else:
+            html = html.rstrip() + '\n' + tag
+        added.append(script_name)
+
+    if added:
+        with open(html_path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(html)
+    return added
+
+
+def patch_web_bridges(only_local=False):
+    local_html = os.path.join(WWW_DIR, 'index.html')
+    added_local = _inject_bridge_script_tags(local_html)
+    if added_local:
+        print(f'mobile/www/index.html actualizado con: {", ".join(added_local)}.')
+    else:
+        print('mobile/www/index.html ya incluye share-bridge.js y update-bridge.js (listo).')
+
+    if only_local:
+        return
+
+    public_dir = os.path.join(ANDROID_APP_DIR, 'src', 'main', 'assets', 'public')
+    if os.path.isdir(public_dir):
+        for script_name in ('share-bridge.js', 'update-bridge.js'):
+            src_js = os.path.join(WWW_DIR, script_name)
+            dst_js = os.path.join(public_dir, script_name)
+            if os.path.isfile(src_js):
+                shutil.copyfile(src_js, dst_js)
+        pub_html = os.path.join(public_dir, 'index.html')
+        added_pub = _inject_bridge_script_tags(pub_html)
+        if added_pub:
+            print(f'assets/public/index.html actualizado con: {", ".join(added_pub)}.')
 
 
 def patch_styles_and_colors():
@@ -287,11 +1246,17 @@ def generate_icons():
 
 
 def main():
-    ver_name = (os.environ.get('MOBILE_VERSION') or '1.0.2').strip()
-    run_num = int(os.environ.get('GITHUB_RUN_NUMBER') or '2')
+    if '--preparar-web' in sys.argv:
+        patch_web_bridges(only_local=True)
+        return
+
+    ver_name = (os.environ.get('MOBILE_VERSION') or '1.0.3').strip()
+    run_num = int(os.environ.get('GITHUB_RUN_NUMBER') or '3')
     ver_code = 10000 + run_num
     patch_build_gradle(ver_name, ver_code)
-    patch_manifest_permissions()
+    authority_tpl = patch_manifest_permissions()
+    patch_main_activity(authority_tpl)
+    patch_web_bridges(only_local=False)
     patch_styles_and_colors()
     generate_icons()
 
