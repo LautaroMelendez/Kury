@@ -6,7 +6,7 @@
 (function (global) {
   'use strict';
 
-  const DEFAULT_SUPABASE_URL = 'https://wtxqxpvhjhnwyksqgxfr.supabase.co';
+  const DEFAULT_SUPABASE_URL = '';
   const SYNC_MODULES = ['profile', 'notes', 'tasks', 'shortcuts', 'entradas', 'cursos', 'itinerario'];
   const CFG_STORAGE_KEY = 'kury_mobile_sync_cfg_v1';
   const TOKEN_STORAGE_KEY = 'kury_mobile_refresh_token_v1';

@@ -493,3 +493,294 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bot-act-kind { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.35px; color: var(--text-3); }
 .bot-act-title { font-size: 13.5px; font-weight: 600; color: var(--text); line-height: 1.35; }
 .bot-act-meta { font-size: 11.8px; color: var(--text-2); white-space: pre-line; line-height: 1.4; }
+
+/* ═════════════════════════════════════════════════════════════════════════
+   v1.1 — CHAT EXPANDIDO TIPO DESKTOP + VISTA PREVIA + BIOMETRÍA + SWITCHES
+   ═════════════════════════════════════════════════════════════════════════ */
+
+/* Botón expandir al final de chips */
+.bot-expand-chip {
+  flex: none;
+  width: 29px;
+  height: 29px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-2);
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+}
+.bot-expand-chip:active { background: var(--surface-2); color: #fff; }
+
+/* Vista previa del archivo antes de enviar */
+.bot-attach-prev {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 13px;
+  border: 1px solid var(--line-2);
+  background: rgba(255, 255, 255, 0.055);
+}
+.bot-attach-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  object-fit: cover;
+  flex: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #000;
+  cursor: pointer;
+}
+.bot-attach-pdf {
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  background: rgba(248, 113, 113, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  color: #fca5a5;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.bot-attach-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bot-attach-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bot-attach-hint {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+/* Imagen y archivo dentro de la burbuja del usuario */
+.bot-msg-img {
+  display: block;
+  width: 100%;
+  max-width: 210px;
+  max-height: 220px;
+  object-fit: cover;
+  border-radius: 10px;
+  margin-bottom: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: #000;
+  cursor: pointer;
+}
+.bot-msg-img:last-child { margin-bottom: 0; }
+.bot-msg-file-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 12px;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+.bot-msg-file-pill:last-child { margin-bottom: 0; }
+
+/* Modo Chat Expandido (pantalla completa + ajuste al teclado visualViewport) */
+.bot-expanded-hdr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+
+body.bot-expanded .m-nav {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(20px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.bot-panel.expanded {
+  position: fixed;
+  top: var(--vv-top, 0px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 560px;
+  height: var(--vv-h, 100dvh);
+  z-index: 55;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: calc(10px + var(--safe-top)) 14px calc(12px + var(--safe-bot));
+  background:
+    radial-gradient(ellipse 85% 42% at 50% 10%, rgba(255, 255, 255, 0.055), transparent 65%),
+    var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: mChatExpand 0.18s ease-out;
+}
+@keyframes mChatExpand {
+  from { opacity: 0.4; transform: translateX(-50%) translateY(10px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+.bot-panel.expanded .bot-thread-hdr { display: none !important; }
+.bot-panel.expanded .bot-orb-stage {
+  flex: 1;
+  justify-content: center;
+  padding: 16px 0;
+}
+.bot-panel.expanded .bot-orb {
+  width: 132px;
+  height: 132px;
+}
+.bot-panel.expanded .bot-orb svg {
+  width: 68px;
+  height: 68px;
+}
+.bot-panel.expanded .bot-thread {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  padding: 4px 2px 8px;
+  gap: 9px;
+}
+.bot-panel.expanded.has-messages .bot-chips {
+  display: none;
+}
+.bot-panel.expanded .bot-expand-chip {
+  display: none;
+}
+.bot-panel.expanded .bot-input-pill {
+  flex: none;
+  background: rgba(255, 255, 255, 0.055);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+/* Lightbox de imagen */
+.img-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  background: rgba(4, 4, 7, 0.94);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(20px + var(--safe-top)) 16px calc(20px + var(--safe-bot));
+}
+.img-lightbox img {
+  max-width: 100%;
+  max-height: 86vh;
+  border-radius: 14px;
+  border: 1px solid var(--line-2);
+  object-fit: contain;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+}
+.img-lightbox-close {
+  position: fixed;
+  top: calc(14px + var(--safe-top));
+  right: 16px;
+  z-index: 162;
+  background: rgba(20, 20, 26, 0.9);
+  border-color: var(--line-2);
+  color: #fff;
+}
+
+/* Pantalla de bloqueo biométrico */
+.bio-lock-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  background:
+    radial-gradient(ellipse 80% 45% at 50% 25%, rgba(146, 1, 252, 0.12), transparent 65%),
+    radial-gradient(ellipse 70% 40% at 50% 78%, rgba(238, 51, 66, 0.08), transparent 65%),
+    #070709;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.bio-lock-card {
+  width: 100%;
+  max-width: 320px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.bio-lock-orb {
+  width: 82px;
+  height: 82px;
+  border-radius: 24px;
+  background: linear-gradient(155deg, #1b1b24 0%, #0e0e13 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+}
+.bio-lock-orb svg { width: 48px; height: 48px; }
+.bio-lock-title { font-size: 20px; font-weight: 650; letter-spacing: -0.3px; }
+.bio-lock-sub { font-size: 13px; color: var(--text-3); }
+.bio-lock-btn { width: 100%; max-width: 240px; height: 42px; margin-top: 6px; font-size: 13.5px; }
+
+/* Interruptores limpios para Cuenta (Biometría y Notificaciones) */
+.m-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+.m-switch-txt { flex: 1; min-width: 0; }
+.m-switch-txt b { display: block; font-size: 13px; font-weight: 550; color: var(--text); }
+.m-switch-txt span { display: block; font-size: 11.5px; color: var(--text-3); margin-top: 1px; }
+.m-switch {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 25px;
+  flex: none;
+}
+.m-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+.m-switch-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+.m-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  transition: transform 0.18s ease;
+}
+.m-switch input:checked + .m-switch-track {
+  background: #34d399;
+  border-color: #34d399;
+}
+.m-switch input:checked + .m-switch-track::after {
+  transform: translateX(19px);
+}

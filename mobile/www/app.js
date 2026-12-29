@@ -103,6 +103,9 @@
 
   let botMessages = [];
   let botBusy = false;
+  let botExpanded = false;
+  let botPendingAttach = null;
+  let widgetSyncTimer = null;
   let micRecording = false;
   let micCtx = null;
   let micStream = null;
@@ -412,6 +415,7 @@
     }
     KurySyncClient.saveLocalDatos(datos, { schedule, touchMtime: markEdited });
     renderActiveViews();
+    scheduleNativeSync();
   }
 
   // ── Navegación + Botón físico Atrás de Android ──────────────────────────
@@ -428,6 +432,11 @@
   }
 
   function handleBackAction() {
+    const lb = $('img-lightbox');
+    if (lb && !lb.hidden) {
+      closeImgLightbox();
+      return true;
+    }
     const openSheetId = anyOpenSheetId();
     if (openSheetId) {
       if (openSheetId === 'sheet-confirm') resolveConfirm(false);
@@ -437,6 +446,10 @@
     }
     if (!$('nt-screen').hidden) {
       closeNoteEditor();
+      return true;
+    }
+    if (botExpanded) {
+      exitBotExpanded();
       return true;
     }
     if (currentSub === 'curso-detalle') {
@@ -472,6 +485,7 @@
 
   function switchTab(tab) {
     if (!$('nt-screen').hidden) flushNoteSave();
+    if (botExpanded && tab !== 'dashboard') exitBotExpanded();
     if (tab !== currentTab || currentSub !== null) pushNavHistory();
     currentTab = tab;
     currentSub = null;
@@ -482,6 +496,7 @@
   }
 
   function openSub(sub) {
+    if (botExpanded) exitBotExpanded();
     pushNavHistory();
     if (!currentSub) subOriginTab = currentTab;
     currentSub = sub;
@@ -758,15 +773,122 @@
   let botActionMap = {};
   let pendingEditActionRef = null;
 
-  function focusBotInput() { $('bot-input')?.focus(); }
-  function clearBotChat() { botMessages = []; botHistory = []; botActionMap = {}; renderBotThread(); }
+  function updateViewportHeight() {
+    const vv = global.visualViewport;
+    if (vv) {
+      document.documentElement.style.setProperty('--vv-h', Math.round(vv.height) + 'px');
+      document.documentElement.style.setProperty('--vv-top', Math.max(0, Math.round(vv.offsetTop)) + 'px');
+    } else {
+      document.documentElement.style.setProperty('--vv-h', global.innerHeight + 'px');
+      document.documentElement.style.setProperty('--vv-top', '0px');
+    }
+    if (botExpanded) {
+      const th = $('bot-thread');
+      if (th && !th.hidden) th.scrollTop = th.scrollHeight;
+    }
+  }
+
+  function enterBotExpanded(focusInp) {
+    if (currentTab !== 'dashboard' || currentSub !== null) switchTab('dashboard');
+    if (!botExpanded) {
+      botExpanded = true;
+      pushNavHistory();
+      document.body.classList.add('bot-expanded');
+      $('dash-bot-panel')?.classList.add('expanded');
+      if ($('bot-expanded-hdr')) $('bot-expanded-hdr').hidden = false;
+      updateViewportHeight();
+    }
+    renderBotThread();
+    if (focusInp) {
+      setTimeout(() => { $('bot-input')?.focus(); updateViewportHeight(); }, 40);
+    }
+  }
+
+  function exitBotExpanded() {
+    if (!botExpanded) return;
+    botExpanded = false;
+    document.body.classList.remove('bot-expanded');
+    $('dash-bot-panel')?.classList.remove('expanded');
+    if ($('bot-expanded-hdr')) $('bot-expanded-hdr').hidden = true;
+    try { $('bot-input')?.blur(); } catch (_) {}
+    renderBotThread();
+  }
+
+  function onBotInputFocus() {
+    enterBotExpanded(false);
+    setTimeout(updateViewportHeight, 120);
+  }
+
+  function onBotInputTyping() {
+    if (!botExpanded && ($('bot-input')?.value || '').length > 0) {
+      enterBotExpanded(false);
+    }
+  }
+
+  function openImgLightbox(src) {
+    if (!src) return;
+    const lb = $('img-lightbox');
+    const im = $('img-lightbox-img');
+    if (!lb || !im) return;
+    pushNavHistory();
+    im.src = src;
+    lb.hidden = false;
+  }
+
+  function closeImgLightbox() {
+    const lb = $('img-lightbox');
+    if (lb) lb.hidden = true;
+    const im = $('img-lightbox-img');
+    if (im) im.removeAttribute('src');
+  }
+
+  function renderAttachmentPreview() {
+    const box = $('bot-attach-preview');
+    if (!box) return;
+    if (!botPendingAttach) {
+      box.hidden = true;
+      $('bot-attach-img')?.removeAttribute('src');
+      return;
+    }
+    box.hidden = false;
+    const img = $('bot-attach-img');
+    const pdf = $('bot-attach-pdf');
+    if (botPendingAttach.isImg && botPendingAttach.previewUrl) {
+      img.src = botPendingAttach.previewUrl;
+      img.hidden = false;
+      if (pdf) pdf.hidden = true;
+    } else {
+      img.hidden = true;
+      img.removeAttribute('src');
+      if (pdf) pdf.hidden = false;
+    }
+    if ($('bot-attach-name')) $('bot-attach-name').textContent = botPendingAttach.name || 'Archivo adjunto';
+  }
+
+  function botRemoveAttachment() {
+    botPendingAttach = null;
+    renderAttachmentPreview();
+  }
+
+  function focusBotInput() { enterBotExpanded(true); }
+  function clearBotChat() {
+    botMessages = [];
+    botHistory = [];
+    botActionMap = {};
+    botRemoveAttachment();
+    renderBotThread();
+  }
 
   function setBotBusy(flag, label) {
     botBusy = !!flag;
     const orb = $('bot-orb');
+    const expOrb = $('bot-exp-orb');
     if (orb) orb.classList.toggle('busy', botBusy);
-    if ($('bot-orb-lbl')) $('bot-orb-lbl').textContent = botBusy ? (label || 'Pensando...') : (micRecording ? 'Grabando nota de voz... tocá el micrófono para enviar' : 'Preguntame lo que quieras');
+    if (expOrb) expOrb.classList.toggle('busy', botBusy);
+    const txt = botBusy ? (label || 'Pensando...') : (micRecording ? 'Grabando nota de voz... tocá el micrófono para enviar' : 'Preguntame lo que quieras');
+    if ($('bot-orb-lbl')) $('bot-orb-lbl').textContent = txt;
     if ($('bot-status-lbl')) $('bot-status-lbl').textContent = botBusy ? (label || 'Pensando...') : '';
+    if ($('bot-exp-status')) $('bot-exp-status').textContent = botBusy ? (label || 'Pensando...') : (micRecording ? 'Grabando nota de voz...' : (botMessages.length ? 'En línea' : 'Preguntame lo que quieras'));
     if ($('bot-send-btn')) $('bot-send-btn').disabled = botBusy;
   }
 
@@ -834,7 +956,7 @@
     }
 
     return {
-      usuario: (typeof datos.nombre === 'string' && datos.nombre.trim()) ? datos.nombre.trim() : 'Lautaro',
+      usuario: (typeof datos.nombre === 'string' && datos.nombre.trim()) ? datos.nombre.trim() : '',
       jornada: {
         estado: enEstado,
         actual_hm: enEstado !== 'detenido' ? formatHM(liveSeg) : '',
@@ -1107,8 +1229,11 @@
 
   function renderBotThread() {
     const hasChat = botMessages.length > 0;
+    const panel = $('dash-bot-panel');
+    if (panel) panel.classList.toggle('has-messages', hasChat);
     $('bot-orb-stage').hidden = hasChat;
-    $('bot-thread-hdr').hidden = !hasChat;
+    $('bot-thread-hdr').hidden = !hasChat || botExpanded;
+    if ($('bot-expanded-hdr')) $('bot-expanded-hdr').hidden = !botExpanded;
     const thread = $('bot-thread');
     thread.hidden = !hasChat;
     if (!hasChat) return;
@@ -1118,7 +1243,24 @@
       if (m.role === 'user') {
         const div = document.createElement('div');
         div.className = 'bot-msg user';
-        div.textContent = m.text;
+        if (m.imgSrc) {
+          const im = document.createElement('img');
+          im.className = 'bot-msg-img';
+          im.src = m.imgSrc;
+          im.alt = m.fileName || 'Imagen adjunta';
+          im.onclick = () => openImgLightbox(m.imgSrc);
+          div.appendChild(im);
+        } else if (m.fileName) {
+          const pill = document.createElement('div');
+          pill.className = 'bot-msg-file-pill';
+          pill.innerHTML = `${SVG.note}<span>${esc(m.fileName)}</span>`;
+          div.appendChild(pill);
+        }
+        if (m.text) {
+          const sp = document.createElement('div');
+          sp.textContent = m.text;
+          div.appendChild(sp);
+        }
         thread.appendChild(div);
       } else if (m.role === 'bot') {
         const div = document.createElement('div');
@@ -1271,7 +1413,44 @@
     return lines.join('\n');
   }
 
+  function stripMdForNotif(raw) {
+    return String(raw || '')
+      .replace(/```[\s\S]*?```/g, '[código]')
+      .replace(/[*_`#>]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 160);
+  }
+
+  function notifyAiOutcome(res, isReceiptOrTask) {
+    if (!global.KuryNotify || typeof global.KuryNotify.notifyAiResult !== 'function') return;
+    const borradores = Array.isArray(res && res.borradores) ? res.borradores : [];
+    const acciones = Array.isArray(res && res.acciones) ? res.acciones : [];
+    const modoAcc = (res && res.modo_acciones) || 'directo';
+
+    let title = 'Kury IA respondió';
+    let body = stripMdForNotif(res && res.respuesta) || 'Tocá para abrir el chat.';
+
+    if (borradores.length > 0) {
+      const dr = borradores[0];
+      title = borradores.length === 1 ? 'Comprobante listo para revisar' : `${borradores.length} comprobantes listos`;
+      const amt = dr.monto ? formatMoney(dr.monto, dr.moneda) : 'Confirmar monto';
+      body = `${dr.descripcion || 'Movimiento'} · ${amt} — Tocá para guardar.`;
+    } else if (acciones.length > 0 && modoAcc === 'aprobar') {
+      const first = describeAgentAction(acciones[0]);
+      title = acciones.length === 1 ? 'Acción lista para aprobar' : `${acciones.length} acciones para aprobar`;
+      body = `${first.kind}: ${first.title}` + (acciones.length > 1 ? ` (+${acciones.length - 1} más)` : '');
+    } else if (acciones.length > 0) {
+      const first = describeAgentAction(acciones[0]);
+      title = acciones.length === 1 ? `Listo · ${first.kind}` : `Kury registró ${acciones.length} cambios`;
+      body = `${first.title}` + (acciones.length > 1 ? ` (+${acciones.length - 1} más)` : '');
+    }
+
+    global.KuryNotify.notifyAiResult(title, body, 'open_chat', !!isReceiptOrTask);
+  }
+
   async function botQuickPrompt(text) {
+    enterBotExpanded(false);
     const inp = $('bot-input');
     if (inp) inp.value = text;
     await botSendText();
@@ -1280,8 +1459,54 @@
   async function botSendText() {
     const inp = $('bot-input');
     const texto = (inp?.value || '').trim();
-    if (!texto || botBusy) return;
-    inp.value = '';
+    const attach = botPendingAttach;
+    if ((!texto && !attach) || botBusy) return;
+    if (inp) inp.value = '';
+
+    enterBotExpanded(false);
+
+    if (attach) {
+      botPendingAttach = null;
+      renderAttachmentPreview();
+
+      botMessages.push({
+        role: 'user',
+        text: texto,
+        imgSrc: attach.isImg ? attach.previewUrl : '',
+        fileName: attach.name || 'Archivo',
+      });
+      renderBotThread();
+
+      if (!finIsConfigured()) {
+        botMessages.push({ role: 'bot', text: 'Para analizar comprobantes, configurá tu URL `/exec` de Apps Script y tu `TOKEN` en **Finanzas -> engranaje**.' });
+        renderBotThread();
+        return;
+      }
+
+      if (global.KuryNotify) global.KuryNotify.beginAi('Analizando comprobante...');
+      setBotBusy(true, 'Analizando archivo...');
+      try {
+        const res = await botPostApp({
+          accion: 'agente',
+          origen: 'archivo',
+          mime: attach.mime,
+          data: attach.b64Data,
+          texto,
+          historial: botHistory.slice(-6),
+          contexto: buildMobileWorkspaceContext(),
+        });
+        handleBotResponse(res, texto || `[Archivo ${attach.name}]`);
+        notifyAiOutcome(res, true);
+      } catch (err) {
+        botMessages.push({ role: 'bot', text: `No pude procesar el archivo: ${err.message || err}` });
+        if (global.KuryNotify) global.KuryNotify.notifyAiResult('Error al analizar comprobante', String(err.message || err), 'open_chat', false);
+      } finally {
+        if (global.KuryNotify) global.KuryNotify.endAi();
+        setBotBusy(false);
+        renderBotThread();
+      }
+      return;
+    }
 
     botMessages.push({ role: 'user', text: texto });
     renderBotThread();
@@ -1301,6 +1526,7 @@
       return;
     }
 
+    if (global.KuryNotify) global.KuryNotify.beginAi('Kury IA pensando...');
     setBotBusy(true, 'Pensando...');
     try {
       const res = await botPostApp({
@@ -1311,9 +1537,12 @@
         contexto: buildMobileWorkspaceContext(),
       });
       handleBotResponse(res, texto);
+      notifyAiOutcome(res, false);
     } catch (err) {
       botMessages.push({ role: 'bot', text: `Error: ${err.message || err}` });
+      if (global.KuryNotify) global.KuryNotify.endAi();
     } finally {
+      if (global.KuryNotify) global.KuryNotify.endAi();
       setBotBusy(false);
       renderBotThread();
     }
@@ -1324,6 +1553,9 @@
       showToast('Configurá primero tu conexión de Apps Script');
       openFinConfigSheet();
       return;
+    }
+    if (global.KuryBioLock && typeof global.KuryBioLock.suppressNextLockOnce === 'function') {
+      global.KuryBioLock.suppressNextLockOnce();
     }
     const f = $('bot-file-input');
     if (f) { f.value = ''; f.click(); }
@@ -1368,35 +1600,41 @@
     });
   }
 
+  async function prepareAttachment(file) {
+    const isImg = /^image\//i.test(file.type || '');
+    const payloadFile = isImg ? await compressImageToBase64(file) : await fileToBase64(file);
+    return {
+      name: file.name || (isImg ? 'imagen.jpg' : 'comprobante.pdf'),
+      mime: payloadFile.mime,
+      b64Data: payloadFile.data,
+      isImg,
+      previewUrl: isImg ? (`data:${payloadFile.mime};base64,${payloadFile.data}`) : '',
+    };
+  }
+
   async function botHandleFile(inputEl) {
     const file = inputEl?.files?.[0];
     if (!file) return;
-    if (currentTab !== 'dashboard' || currentSub !== null) switchTab('dashboard');
-
-    const extraText = ($('bot-input')?.value || '').trim();
-    if ($('bot-input')) $('bot-input').value = '';
-
-    botMessages.push({ role: 'user', text: `Archivo: ${file.name}${extraText ? ` — ${extraText}` : ''}` });
-    renderBotThread();
-    setBotBusy(true, 'Analizando archivo...');
-
+    enterBotExpanded(false);
     try {
-      const isImg = /^image\//i.test(file.type || '');
-      const payloadFile = isImg ? await compressImageToBase64(file) : await fileToBase64(file);
-      const res = await botPostApp({
-        accion: 'agente',
-        origen: 'archivo',
-        mime: payloadFile.mime,
-        data: payloadFile.data,
-        texto: extraText,
-        historial: botHistory.slice(-6),
-        contexto: buildMobileWorkspaceContext(),
-      });
-      handleBotResponse(res, extraText || `[Archivo ${file.name}]`);
+      botPendingAttach = await prepareAttachment(file);
+      renderAttachmentPreview();
+      setTimeout(() => { $('bot-input')?.focus(); updateViewportHeight(); }, 60);
     } catch (err) {
-      botMessages.push({ role: 'bot', text: `No pude procesar el archivo: ${err.message || err}` });
-    } finally {
-      setBotBusy(false);
+      showToast(err.message || 'No se pudo cargar la vista previa');
+    }
+  }
+
+  async function botHandleSharedFile(file) {
+    if (!file) return;
+    enterBotExpanded(false);
+    try {
+      const att = await prepareAttachment(file);
+      botPendingAttach = att;
+      renderAttachmentPreview();
+      await botSendText();
+    } catch (err) {
+      botMessages.push({ role: 'bot', text: `No pude leer el comprobante compartido: ${err.message || err}` });
       renderBotThread();
     }
   }
@@ -1501,8 +1739,10 @@
     const extraText = ($('bot-input')?.value || '').trim();
     if ($('bot-input')) $('bot-input').value = '';
 
+    enterBotExpanded(false);
     botMessages.push({ role: 'user', text: 'Nota de voz' + (extraText ? ` — ${extraText}` : '') });
     renderBotThread();
+    if (global.KuryNotify) global.KuryNotify.beginAi('Interpretando nota de voz...');
     setBotBusy(true, 'Interpretando nota de voz...');
     try {
       const res = await botPostApp({
@@ -1515,9 +1755,12 @@
         contexto: buildMobileWorkspaceContext(),
       });
       handleBotResponse(res, extraText || '[Nota de voz]');
+      notifyAiOutcome(res, true);
     } catch (err) {
       botMessages.push({ role: 'bot', text: `Error con el audio: ${err.message || err}` });
+      if (global.KuryNotify) global.KuryNotify.endAi();
     } finally {
+      if (global.KuryNotify) global.KuryNotify.endAi();
       setBotBusy(false);
       renderBotThread();
     }
@@ -1673,6 +1916,7 @@
       finLoading = false;
       if (btn) btn.querySelector('svg')?.classList.remove('spin');
       renderActiveViews();
+      scheduleNativeSync();
     }
   }
 
@@ -3603,6 +3847,7 @@
     saveActiveTimerLocal();
     syncTimerUI();
     if (currentSub === 'entrada') renderLiveChips();
+    scheduleNativeSync();
   }
 
   function timerAddLiveTask() {
@@ -3812,6 +4057,9 @@
         : 'Sin configurar · Pegá tu URL /exec y TOKEN';
     }
     KurySyncClient.getStatus().then(paintSyncStatus);
+    if (global.KuryNativeUI && typeof global.KuryNativeUI.renderCuentaCards === 'function') {
+      global.KuryNativeUI.renderCuentaCards();
+    }
   }
 
   function saveProfileName() {
@@ -3883,6 +4131,71 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1200);
   }
 
+  // ── Sincronización con Widgets nativos y Recordatorios locales ─────────
+  function buildWidgetSnapshot() {
+    const now = new Date();
+    const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    let ing = 0, gas = 0;
+    if (finIsConfigured()) {
+      finMovs.forEach(m => {
+        if (String(m.fecha || '').slice(0, 7) !== ym) return;
+        if ((m.moneda || 'ARS') !== 'ARS') return;
+        if ((m.estado || 'Confirmado') !== 'Confirmado') return;
+        if (m.tipo === 'Ingreso') ing += Number(m.monto) || 0;
+        else if (m.tipo === 'Gasto') gas += Number(m.monto) || 0;
+      });
+    }
+    const bal = ing - gas;
+    const pendTk = tasks.todo.length + tasks.doing.length;
+    const hoyK = dateKey(now);
+    const acts = itinOrdered(itinActivitiesOf(hoyK));
+    const hechos = new Set(itinerario.checks[hoyK] || []);
+    const hechasCnt = acts.filter(a => hechos.has(a.id)).length;
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const nextAct = acts.find(a => !hechos.has(a.id) && (!a.hora || timeToMin(a.hora) >= nowMin - 15))
+      || acts.find(a => !hechos.has(a.id));
+
+    let nextItin = 'Itinerario al día';
+    if (!acts.length) nextItin = 'Sin actividades programadas hoy';
+    else if (nextAct) nextItin = `Próximo: ${nextAct.hora ? nextAct.hora + ' · ' : ''}${nextAct.texto}`;
+
+    const liveSeg = timerCurrentSec();
+    const jornadaTxt = enEstado === 'corriendo'
+      ? `● Trabajando · ${formatHM(liveSeg)}`
+      : (enEstado === 'pausado' ? `● En pausa · ${formatHM(liveSeg)}` : 'Sin jornada');
+
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+
+    return {
+      finBalance: finIsConfigured() ? formatMoney(bal, 'ARS') : 'Sin conectar',
+      finNegative: finIsConfigured() && bal < 0,
+      finSub: finIsConfigured() ? `Balance de ${MESES[now.getMonth()]}` : 'Tocá para configurar',
+      tasksText: `${pendTk} ${pendTk === 1 ? 'tarea' : 'tareas'}`,
+      itinSub: acts.length ? `Itinerario ${hechasCnt}/${acts.length} hoy` : 'Día libre hoy',
+      nextItin,
+      jornadaText: jornadaTxt,
+      jornadaActive: enEstado !== 'detenido',
+      updatedAt: `${hh}:${mm}`,
+    };
+  }
+
+  function syncWidgetsAndReminders() {
+    try {
+      if (global.KuryWidgets && typeof global.KuryWidgets.pushSnapshot === 'function') {
+        global.KuryWidgets.pushSnapshot(buildWidgetSnapshot());
+      }
+      if (global.KuryNotify && typeof global.KuryNotify.syncReminders === 'function') {
+        global.KuryNotify.syncReminders(itinerario, itinActivitiesOf, enEstado, enStartMs);
+      }
+    } catch (_) {}
+  }
+
+  function scheduleNativeSync() {
+    clearTimeout(widgetSyncTimer);
+    widgetSyncTimer = setTimeout(syncWidgetsAndReminders, 280);
+  }
+
   // ── Inicialización ──────────────────────────────────────────────────────
   function init() {
     loadFinLocal();
@@ -3918,10 +4231,18 @@
       if (!$('nt-screen').hidden && noteSaveTimer !== null) return;
       hydrateFromObject(newDatos);
       renderActiveViews();
+      scheduleNativeSync();
       showToast(`Actualizado: ${fmtStats(stats)}`);
     });
 
     updateShellNavigation();
+    updateViewportHeight();
+    if (global.visualViewport) {
+      global.visualViewport.addEventListener('resize', updateViewportHeight);
+      global.visualViewport.addEventListener('scroll', updateViewportHeight);
+    }
+    global.addEventListener('resize', updateViewportHeight);
+    setTimeout(syncWidgetsAndReminders, 600);
 
     KurySyncClient.getStatus().then(st => {
       paintSyncStatus(st);
@@ -3947,7 +4268,8 @@
 
   global.App = {
     switchTab, openSub, openSheet, closeSheet, resolveConfirm,
-    focusBotInput, clearBotChat, botQuickPrompt, botSendText, botPickFile, botHandleFile, botToggleMic,
+    focusBotInput, clearBotChat, botQuickPrompt, botSendText, botPickFile, botHandleFile, botHandleSharedFile, botRemoveAttachment, botToggleMic,
+    enterBotExpanded, exitBotExpanded, onBotInputFocus, onBotInputTyping, openImgLightbox, closeImgLightbox, showToast, syncWidgetsAndReminders,
     finMoveMonth, finLoad, setFinFilter, renderFinanzas, openFinConfigSheet, saveFinConfig, clearFinConfig, openFinMovSheet, onFinTipoChange, saveFinMovSheet, deleteFinMovSheet,
     toggleTaskSearch, setTaskCol, setTaskFilter, renderTareas, quickAddTask, openTaskSheet, saveTaskSheet, deleteTaskFromSheet, clearDoneTasks,
     itinMoveWeek, itinGoToday, openItinSheet, onItinRepChange, saveItinSheet, requestDeleteItin, confirmDeleteItin,

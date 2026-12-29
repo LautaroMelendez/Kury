@@ -24,11 +24,15 @@
   }
 
   function showNotice(msg) {
-    const t = $('toast');
+    if (global.App && typeof global.App.showToast === 'function') {
+      global.App.showToast(msg);
+      return;
+    }
+    const t = $('m-toast');
     if (t) {
       t.textContent = msg;
-      t.classList.add('show');
-      setTimeout(() => t.classList.remove('show'), 3200);
+      t.hidden = false;
+      setTimeout(() => { t.hidden = true; }, 3200);
     }
   }
 
@@ -42,7 +46,7 @@
     if (global.__kuryNativeVersion) {
       return String(global.__kuryNativeVersion).replace(/^v/i, '').trim();
     }
-    return '1.0.3';
+    return '1.1.0';
   }
 
   function parseSemver(verStr) {
@@ -115,7 +119,7 @@
         '  </div>',
         '  <div class="kupd-body">',
         '    <div class="kupd-badge-row">',
-        '      <span class="kupd-ver-pill" id="kupd-ver-pill">v1.0.3 → v1.0.4</span>',
+        '      <span class="kupd-ver-pill" id="kupd-ver-pill">v1.1.0 → v1.1.1</span>',
         '      <span class="kupd-size" id="kupd-size"></span>',
         '    </div>',
         '    <div class="kupd-notes" id="kupd-notes">Mejoras de rendimiento y nuevas funciones en Kury Mobile.</div>',
@@ -389,6 +393,9 @@
     }
 
     if (apkReadyToInstall && typeof nativeUpd.installReadyApk === 'function') {
+      if (global.KuryBioLock && typeof global.KuryBioLock.suppressNextLockOnce === 'function') {
+        global.KuryBioLock.suppressNextLockOnce();
+      }
       $('kupd-feedback').className = 'm-feedback';
       $('kupd-feedback').textContent = 'Abriendo instalador de Android...';
       nativeUpd.installReadyApk();
@@ -445,6 +452,9 @@
     }
 
     if (state === 'permission') {
+      if (global.KuryBioLock && typeof global.KuryBioLock.suppressNextLockOnce === 'function') {
+        global.KuryBioLock.suppressNextLockOnce();
+      }
       downloadActive = false;
       apkReadyToInstall = true;
       $('kupd-prog-fill').style.width = '100%';

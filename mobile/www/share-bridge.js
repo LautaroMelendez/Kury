@@ -1,7 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   Kury Mobile — Puente Nativo de "Compartir" (Android ACTION_SEND / MULTIPLE)
+   Kury Mobile v1.1 — Puente Nativo de "Compartir" (Android ACTION_SEND / MULTIPLE)
    Recibe capturas, comprobantes (imagen/PDF) o texto compartidos desde otras
-   apps y los envía directo al Agente Kury en el Dashboard.
+   apps, respeta el bloqueo biométrico y los envía al Agente Kury con vista
+   previa en el chat expandido y notificación al responder.
    ═══════════════════════════════════════════════════════════════════════════ */
 (function (global) {
   'use strict';
@@ -24,11 +25,15 @@
   }
 
   function showShareNotice(msg) {
-    const t = document.getElementById('toast');
+    if (global.App && typeof global.App.showToast === 'function') {
+      global.App.showToast(msg);
+      return;
+    }
+    const t = document.getElementById('m-toast');
     if (t) {
       t.textContent = msg;
-      t.classList.add('show');
-      setTimeout(() => t.classList.remove('show'), 3200);
+      t.hidden = false;
+      setTimeout(() => { t.hidden = true; }, 3200);
     }
   }
 
@@ -91,7 +96,9 @@
       if (inp) inp.value = '';
 
       const fileObj = base64ToFile(item.base64, item.name, item.mime);
-      if (global.App && typeof global.App.botHandleFile === 'function') {
+      if (global.App && typeof global.App.botHandleSharedFile === 'function') {
+        await global.App.botHandleSharedFile(fileObj);
+      } else if (global.App && typeof global.App.botHandleFile === 'function') {
         await global.App.botHandleFile({ files: [fileObj] });
       }
       return;
@@ -116,12 +123,20 @@
         return;
       }
     }
-    processingChain = processingChain
-      .then(() => processOneSharedItem(parsed))
-      .catch(err => {
-        console.error('Error procesando elemento compartido:', err);
-        showShareNotice('No se pudo enviar el comprobante compartido.');
-      });
+    const runTask = () => {
+      processingChain = processingChain
+        .then(() => processOneSharedItem(parsed))
+        .catch(err => {
+          console.error('Error procesando elemento compartido:', err);
+          showShareNotice('No se pudo enviar el comprobante compartido.');
+        });
+    };
+
+    if (global.KuryBioLock && typeof global.KuryBioLock.runWhenUnlocked === 'function') {
+      global.KuryBioLock.runWhenUnlocked(runTask);
+    } else {
+      runTask();
+    }
   }
 
   function pullPendingFromNative() {
