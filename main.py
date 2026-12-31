@@ -53,7 +53,7 @@ LEGACY_NAMES    = ('MiDashboard', 'MiWorkspace')
 KEYRING_SERVICE = APP_NAME
 KEYRING_USER    = 'passwords_key'
 
-APP_VERSION     = '1.2.0'
+APP_VERSION     = '1.2.1'
 UPDATE_REPO     = 'LautaroMelendez/Kury'  # usuario/repositorio de GitHub donde publicás las versiones
 BACKUP_MAX      = 10
 
@@ -433,15 +433,28 @@ def _fin_cache_leer():
     try:
         with open(_fin_cache_path(), 'r', encoding='utf-8') as f:
             c = json.load(f)
-        return c.get('movimientos', []), c.get('listas', _fin_listas_vacias())
+        return (
+            c.get('movimientos', []),
+            c.get('listas', _fin_listas_vacias()),
+            c.get('cuotas', None),
+            c.get('suscripciones', None),
+            c.get('plan', None),
+        )
     except Exception:
-        return [], _fin_listas_vacias()
+        return [], _fin_listas_vacias(), None, None, None
 
-def _fin_cache_guardar(movs, listas):
+def _fin_cache_guardar(movs, listas, cuotas=None, suscripciones=None, plan=None):
     try:
+        payload = {'movimientos': movs, 'listas': listas}
+        if cuotas is not None:
+            payload['cuotas'] = cuotas
+        if suscripciones is not None:
+            payload['suscripciones'] = suscripciones
+        if plan is not None:
+            payload['plan'] = plan
         tmp = _fin_cache_path() + '.tmp'
         with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump({'movimientos': movs, 'listas': listas}, f, ensure_ascii=False)
+            json.dump(payload, f, ensure_ascii=False)
         os.replace(tmp, _fin_cache_path())
     except Exception as e:
         print('No se pudo guardar el caché de finanzas:', e)
@@ -514,12 +527,7 @@ def _fin_post(cuerpo, timeout=90):
         raise ValueError(resp.get('error', 'Error del script'))
     return resp
 
-def _fin_remoto(accion, **extra):
-    """Llama al script, deja el resultado en el caché local y devuelve (movimientos, listas)."""
-    cfg = _fin_sync_cfg()
-    if not (cfg.get('url') and cfg.get('token')):
-        raise ValueError('no_configurado')
-    resp = _fin_http(cfg, accion, **extra)
+def _fin_parse_resp(resp):
     movs = []
     for r in resp.get('data', []):
         m = {k: ('' if r.get(k) is None else r.get(k)) for k in _FIN_COLS}
@@ -534,11 +542,40 @@ def _fin_remoto(accion, **extra):
         m['fecha'] = str(m['fecha'])[:10]
         movs.append(m)
     listas = dict(_fin_listas_vacias(), **(resp.get('listas') or {}))
-    _fin_cache_guardar(movs, listas)
-    return movs, listas
+    has_extras = ('cuotas' in resp) or ('suscripciones' in resp) or ('plan' in resp)
+    cuotas = resp.get('cuotas') if 'cuotas' in resp else None
+    subs = resp.get('suscripciones') if 'suscripciones' in resp else None
+    plan = resp.get('plan') if 'plan' in resp else None
+    _fin_cache_guardar(movs, listas, cuotas, subs, plan)
+    return movs, listas, cuotas, subs, plan, has_extras
 
-def _fin_resultado(movs, listas):
-    return {'ok': True, 'movimientos': movs, 'listas': dict(listas, tipos=list(_FIN_TIPOS))}
+def _fin_remoto(accion, **extra):
+    """Llama al script (GET), actualiza caché local y devuelve (movs, listas, cuotas, subs, plan, has_extras)."""
+    cfg = _fin_sync_cfg()
+    if not (cfg.get('url') and cfg.get('token')):
+        raise ValueError('no_configurado')
+    resp = _fin_http(cfg, accion, **extra)
+    return _fin_parse_resp(resp), resp
+
+def _fin_remoto_post(cuerpo):
+    """Llama al script vía POST (para cuotas, suscripciones, plan y migración sin límite de URL)."""
+    resp = _fin_post(cuerpo, timeout=35)
+    return _fin_parse_resp(resp), resp
+
+def _fin_resultado(movs, listas, cuotas=None, suscripciones=None, plan=None, has_extras=False, extra=None):
+    out = {'ok': True, 'movimientos': movs, 'listas': dict(listas, tipos=list(_FIN_TIPOS))}
+    if has_extras or cuotas is not None:
+        out['cuotas'] = cuotas if isinstance(cuotas, list) else []
+    if has_extras or suscripciones is not None:
+        out['suscripciones'] = suscripciones if isinstance(suscripciones, list) else []
+    if has_extras:
+        out['plan'] = plan
+        out['soporta_extras'] = True
+    elif plan is not None:
+        out['plan'] = plan
+    if isinstance(extra, dict):
+        out.update(extra)
+    return out
 
 def _fin_error(e):
     import socket
@@ -1222,8 +1259,8 @@ class Api:
 
     def finanzas_cargar(self):
         """Abre al instante con la última copia de este equipo; finanzas_sincronizar trae lo nuevo."""
-        movs, listas = _fin_cache_leer()
-        return _fin_resultado(movs, listas)
+        movs, listas, cuotas, subs, plan = _fin_cache_leer()
+        return _fin_resultado(movs, listas, cuotas, subs, plan, has_extras=False, extra={'desde_cache': True})
 
     def finanzas_guardar(self, mov):
         """Crea el movimiento (sin id) o actualiza el existente (con id), directo en la hoja de Google."""
@@ -1232,8 +1269,8 @@ class Api:
                 nuevo = _fin_normalizar(mov)
                 if nuevo['id'] in ('', None):
                     nuevo['id'] = None
-                movs, listas = _fin_remoto('guardar', mov=json.dumps(nuevo, ensure_ascii=False))
-                return _fin_resultado(movs, listas)
+                parsed, _ = _fin_remoto('guardar', mov=json.dumps(nuevo, ensure_ascii=False))
+                return _fin_resultado(*parsed)
             except Exception as e:
                 print('Error al guardar movimiento:', e)
                 return _fin_error(e)
@@ -1241,10 +1278,70 @@ class Api:
     def finanzas_eliminar(self, mov_id):
         with _FIN_LOCK:
             try:
-                movs, listas = _fin_remoto('eliminar', id=int(mov_id))
-                return _fin_resultado(movs, listas)
+                parsed, _ = _fin_remoto('eliminar', id=int(mov_id))
+                return _fin_resultado(*parsed)
             except Exception as e:
                 print('Error al eliminar movimiento:', e)
+                return _fin_error(e)
+
+    def finanzas_cuota_guardar(self, cuota):
+        with _FIN_LOCK:
+            try:
+                parsed, _ = _fin_remoto_post({'accion': 'guardar_cuota', 'cuota': cuota})
+                return _fin_resultado(*parsed)
+            except Exception as e:
+                print('Error al guardar cuota:', e)
+                return _fin_error(e)
+
+    def finanzas_cuota_eliminar(self, cuota_id):
+        with _FIN_LOCK:
+            try:
+                parsed, _ = _fin_remoto_post({'accion': 'eliminar_cuota', 'id': str(cuota_id or '')})
+                return _fin_resultado(*parsed)
+            except Exception as e:
+                print('Error al eliminar cuota:', e)
+                return _fin_error(e)
+
+    def finanzas_sub_guardar(self, sub):
+        with _FIN_LOCK:
+            try:
+                parsed, _ = _fin_remoto_post({'accion': 'guardar_sub', 'sub': sub})
+                return _fin_resultado(*parsed)
+            except Exception as e:
+                print('Error al guardar suscripción:', e)
+                return _fin_error(e)
+
+    def finanzas_sub_eliminar(self, sub_id):
+        with _FIN_LOCK:
+            try:
+                parsed, _ = _fin_remoto_post({'accion': 'eliminar_sub', 'id': str(sub_id or '')})
+                return _fin_resultado(*parsed)
+            except Exception as e:
+                print('Error al eliminar suscripción:', e)
+                return _fin_error(e)
+
+    def finanzas_plan_guardar(self, plan):
+        with _FIN_LOCK:
+            try:
+                parsed, _ = _fin_remoto_post({'accion': 'guardar_plan', 'plan': plan})
+                return _fin_resultado(*parsed)
+            except Exception as e:
+                print('Error al guardar plan:', e)
+                return _fin_error(e)
+
+    def finanzas_migrar_extras(self, cuotas=None, suscripciones=None, plan=None):
+        """Sube cuotas, suscripciones y plan locales al Google Sheet sin duplicar ni pisar datos existentes."""
+        with _FIN_LOCK:
+            try:
+                parsed, raw = _fin_remoto_post({
+                    'accion': 'migrar_extras',
+                    'cuotas': cuotas if isinstance(cuotas, list) else [],
+                    'suscripciones': suscripciones if isinstance(suscripciones, list) else [],
+                    'plan': plan if isinstance(plan, dict) else None,
+                })
+                return _fin_resultado(*parsed, extra={'migrados': raw.get('migrados')})
+            except Exception as e:
+                print('Error al migrar cuotas/suscripciones:', e)
                 return _fin_error(e)
 
     def agente_consultar(self, payload):
@@ -1336,17 +1433,20 @@ class Api:
         return {'configurado': bool(cfg.get('url') and cfg.get('token')), 'url': cfg.get('url', '')}
 
     def finanzas_sincronizar(self):
-        """Trae la hoja completa. 'importados' = movimientos que este equipo todavía no tenía."""
+        """Trae la hoja completa (Movimientos, Cuotas, Suscripciones y Plan)."""
         cfg = _fin_sync_cfg()
         if not (cfg.get('url') and cfg.get('token')):
             return {'ok': False, 'error': 'no_configurado'}
         with _FIN_LOCK:
             try:
-                antes, _ = _fin_cache_leer()
+                antes, _, _, _, _ = _fin_cache_leer()
                 ids_antes = {m['id'] for m in antes}
-                movs, listas = _fin_remoto('listar')
-                res = _fin_resultado(movs, listas)
-                res['importados'] = len([m for m in movs if m['id'] not in ids_antes]) if antes else 0
+                parsed, _ = _fin_remoto('listar')
+                movs = parsed[0]
+                res = _fin_resultado(*parsed, extra={
+                    'importados': len([m for m in movs if m['id'] not in ids_antes]) if antes else 0,
+                    'remoto': True,
+                })
                 return res
             except Exception as e:
                 print('Error al sincronizar:', e)

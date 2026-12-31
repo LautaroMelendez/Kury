@@ -6697,14 +6697,113 @@
       window.pywebview.api.finanzas_cargar().then(r => { finRecibir(r); if (sync) finSincronizar(true); });
     }
 
+    const FIN_EXTRAS_MIGRADO_KEY = 'kury_fin_extras_migrado_v1';
+    let _finMigrandoExtras = false;
+
+    function _finPlanEsPersonalizado(p) {
+      if (!p || typeof p !== 'object') return false;
+      const pct = p.pct || {};
+      const difPct = (Number(pct.N) !== 50 || Number(pct.D) !== 30 || Number(pct.A) !== 20);
+      const difBase = (p.base === 'fija' && Number(p.baseFija) > 0);
+      const tieneMap = !!(p.map && typeof p.map === 'object' && Object.keys(p.map).length > 0);
+      return difPct || difBase || tieneMap;
+    }
+
+    function _finAplicarExtrasRemotos(r) {
+      let cambioLocal = false;
+      if (Array.isArray(r.cuotas)) {
+        finCuotas = finCuotasNormalizar(r.cuotas);
+        datos.finCuotas = finCuotas;
+        cambioLocal = true;
+      }
+      if (Array.isArray(r.suscripciones)) {
+        finSuscripciones = finSubsNormalizar(r.suscripciones);
+        datos.finSuscripciones = finSuscripciones;
+        cambioLocal = true;
+      }
+      if (r.plan && typeof r.plan === 'object' && r.plan.pct) {
+        datos.finPlan = {
+          pct: { N: Number(r.plan.pct.N) || 0, D: Number(r.plan.pct.D) || 0, A: Number(r.plan.pct.A) || 0 },
+          base: r.plan.base === 'fija' ? 'fija' : 'ingresos',
+          baseFija: Number(r.plan.baseFija) || 0,
+          map: (r.plan.map && typeof r.plan.map === 'object') ? r.plan.map : {}
+        };
+        cambioLocal = true;
+      }
+      if (cambioLocal && !_cargando) {
+        guardarTodo();
+      }
+    }
+
+    function _finSyncRemotoSilencioso(promesa, etiqueta) {
+      if (!promesa || typeof promesa.then !== 'function') return;
+      promesa.then(r => {
+        if (r && r.ok) {
+          try { localStorage.setItem(FIN_EXTRAS_MIGRADO_KEY, '1'); } catch (_) {}
+          finRecibir(r);
+        } else if (r && r.error && !/Falta configurar/i.test(r.error)) {
+          finMostrarBanner('err', `${etiqueta}: ${r.error}`);
+        }
+      }).catch(err => {
+        finMostrarBanner('err', `${etiqueta}: ${err.message || err}`);
+      });
+    }
+
     function finRecibir(r) {
       if (!r || !r.ok) {
         finMostrarBanner('err', (r && r.error) || 'No se pudieron leer las finanzas.');
         return false;
       }
+      // Esperar a que hidratar() cargue datos.json local antes de decidir migración de cuotas/suscripciones
+      if (_cargando && r.soporta_extras) {
+        setTimeout(() => finRecibir(r), 120);
+        return true;
+      }
       finLimpiarBanner('err');
       FIN.movs = r.movimientos; FIN.listas = r.listas; FIN.cargado = true;
-      const mons = [...new Set(FIN.movs.map(m => m.moneda || 'ARS'))];
+
+      let yaMigrado = false;
+      try { yaMigrado = localStorage.getItem(FIN_EXTRAS_MIGRADO_KEY) === '1'; } catch (_) {}
+
+      if (r.soporta_extras) {
+        if (!yaMigrado && !_finMigrandoExtras && window.pywebview && typeof window.pywebview.api.finanzas_migrar_extras === 'function') {
+          const tieneLocal = (finCuotas.length > 0) || (finSuscripciones.length > 0) || (!r.plan && _finPlanEsPersonalizado(datos.finPlan));
+          if (tieneLocal) {
+            _finMigrandoExtras = true;
+            const planEnviar = (!r.plan && _finPlanEsPersonalizado(datos.finPlan)) ? planCfg() : null;
+            window.pywebview.api.finanzas_migrar_extras(finCuotas, finSuscripciones, planEnviar).then(mr => {
+              _finMigrandoExtras = false;
+              if (mr && mr.ok) {
+                try { localStorage.setItem(FIN_EXTRAS_MIGRADO_KEY, '1'); } catch (_) {}
+                _finAplicarExtrasRemotos(mr);
+                const mg = mr.migrados || {};
+                const parts = [];
+                if (mg.cuotas > 0) parts.push(`${mg.cuotas} cuota(s)`);
+                if (mg.suscripciones > 0) parts.push(`${mg.suscripciones} suscripción(es)`);
+                if (mg.plan) parts.push('tu Plan de ahorro');
+                if (parts.length) {
+                  finMostrarBanner('ok', `Se subieron ${parts.join(', ')} a Google Sheets para todos tus dispositivos.`);
+                }
+                renderFinanzasVistaActiva();
+                renderResumenFinanzasDash();
+              }
+            }).catch(() => { _finMigrandoExtras = false; });
+          } else {
+            try { localStorage.setItem(FIN_EXTRAS_MIGRADO_KEY, '1'); } catch (_) {}
+            _finAplicarExtrasRemotos(r);
+          }
+        } else if (yaMigrado) {
+          _finAplicarExtrasRemotos(r);
+        }
+      } else if (r.desde_cache && yaMigrado) {
+        _finAplicarExtrasRemotos(r);
+      }
+
+      const mons = [...new Set([
+        ...FIN.movs.map(m => m.moneda || 'ARS'),
+        ...finCuotas.map(c => c.moneda || 'ARS'),
+        ...finSuscripciones.map(s => s.moneda || 'ARS')
+      ])];
       if (mons.length && !mons.includes(FIN.moneda)) FIN.moneda = mons[0];
       renderFinanzasVistaActiva();
       renderResumenFinanzasDash();
@@ -7477,6 +7576,9 @@
       guardarTodo();
       renderCuotasYFijos();
       closeModal('modal-fin-cuota');
+      if (window.pywebview && typeof window.pywebview.api.finanzas_cuota_guardar === 'function') {
+        _finSyncRemotoSilencioso(window.pywebview.api.finanzas_cuota_guardar(obj), 'Guardar cuota en Sheets');
+      }
     }
 
     function deleteFinCuota(id) {
@@ -7485,6 +7587,9 @@
       finCuotas = finCuotas.filter(x => x.id !== id);
       guardarTodo();
       renderCuotasYFijos();
+      if (window.pywebview && typeof window.pywebview.api.finanzas_cuota_eliminar === 'function') {
+        _finSyncRemotoSilencioso(window.pywebview.api.finanzas_cuota_eliminar(id), 'Eliminar cuota en Sheets');
+      }
     }
 
     function cfCargarCuotaEnMov(id) {
@@ -7557,6 +7662,9 @@
       guardarTodo();
       renderCuotasYFijos();
       closeModal('modal-fin-sub');
+      if (window.pywebview && typeof window.pywebview.api.finanzas_sub_guardar === 'function') {
+        _finSyncRemotoSilencioso(window.pywebview.api.finanzas_sub_guardar(obj), 'Guardar suscripción en Sheets');
+      }
     }
 
     function toggleFinSubActiva(id) {
@@ -7565,6 +7673,9 @@
       s.activa = !s.activa;
       guardarTodo();
       renderCuotasYFijos();
+      if (window.pywebview && typeof window.pywebview.api.finanzas_sub_guardar === 'function') {
+        _finSyncRemotoSilencioso(window.pywebview.api.finanzas_sub_guardar(s), 'Actualizar suscripción en Sheets');
+      }
     }
 
     function deleteFinSub(id) {
@@ -7573,6 +7684,9 @@
       finSuscripciones = finSuscripciones.filter(x => x.id !== id);
       guardarTodo();
       renderCuotasYFijos();
+      if (window.pywebview && typeof window.pywebview.api.finanzas_sub_eliminar === 'function') {
+        _finSyncRemotoSilencioso(window.pywebview.api.finanzas_sub_eliminar(id), 'Eliminar suscripción en Sheets');
+      }
     }
 
     function cfCargarSubEnMov(id) {
@@ -7683,11 +7797,22 @@
       }).join('') : '<div class="db-empty">Todavía no hay gastos cargados</div>';
     }
 
+    let _planSyncTimer = null;
+    function _planProgramarSyncRemoto() {
+      clearTimeout(_planSyncTimer);
+      _planSyncTimer = setTimeout(() => {
+        if (window.pywebview && typeof window.pywebview.api.finanzas_plan_guardar === 'function') {
+          _finSyncRemotoSilencioso(window.pywebview.api.finanzas_plan_guardar(planCfg()), 'Guardar plan en Sheets');
+        }
+      }, 650);
+    }
+
     function planMap(i, v) {
       planCfg().map[_planCats[i]] = v;
       guardarTodo();
       planLlenarCfg();
       renderPlan();
+      _planProgramarSyncRemoto();
     }
 
     function planSet() {
@@ -7704,6 +7829,7 @@
       cfg.baseFija = parseFloat(document.getElementById('plan-fija').value) || 0;
       guardarTodo();
       renderPlan();
+      _planProgramarSyncRemoto();
     }
 
     function _planRing(r, sw, partes) {

@@ -89,17 +89,37 @@
   let enTickTimer = null;
   let editingEntradaId = null;
 
-  // Finanzas & Bot (Apps Script)
+  // Finanzas & Bot (Apps Script — Movimientos + Cuotas + Suscripciones + Plan)
   let finCfg = { url: '', token: '' };
   let finMovs = [];
+  let finCuotas = [];
+  let finSubs = [];
+  let finPlan = { pct: { N: 50, D: 30, A: 20 }, base: 'ingresos', baseFija: 0, map: {} };
   let finListas = { categorias: [...FIN_CATS_DEFAULT], cuentas: [...FIN_CUENTAS_DEFAULT], medios: [...FIN_MEDIOS_DEFAULT], estados: ['Confirmado', 'Pendiente'] };
   let finLastFetch = '';
   let finLoading = false;
+  let finSubView = 'movs';
   let finFilter = 'all';
+  let finCuotasFilter = 'activas';
+  let finSubsFilter = 'activas';
+  let finPlanCfgOpen = false;
   let finYear = new Date().getFullYear();
   let finMonth = new Date().getMonth();
   let editingFinMovId = null;
+  let editingFinCuotaId = null;
+  let editingFinSubId = null;
   let activeDraftIndex = null;
+
+  const PLAN_B = {
+    N: { nombre: 'Necesidades', color: '#818cf8' },
+    D: { nombre: 'Deseos', color: '#fbbf24' },
+    A: { nombre: 'Ahorro', color: '#34d399' }
+  };
+  const PLAN_DEF = {
+    N: ['comida', 'transporte', 'vivienda', 'servicios', 'salud', 'educacion', 'impuestos', 'alquiler'],
+    D: ['ocio', 'suscripciones', 'ropa', 'regalos', 'otros', 'entretenimiento', 'credito'],
+    A: ['ahorro', 'inversion', 'inversiones']
+  };
 
   let botMessages = [];
   let botBusy = false;
@@ -1849,7 +1869,33 @@
     }
   }
 
-  // ── TAB 2: FINANZAS (Código.gs) ─────────────────────────────────────────
+  // ── TAB 2: FINANZAS (Código.gs — Movimientos, Cuotas, Suscripciones y Plan) ──
+  function normFinPlanObj(p) {
+    if (!p || typeof p !== 'object') return { pct: { N: 50, D: 30, A: 20 }, base: 'ingresos', baseFija: 0, map: {} };
+    const pct = (p.pct && typeof p.pct === 'object') ? p.pct : {};
+    return {
+      pct: {
+        N: isFinite(Number(pct.N)) ? Number(pct.N) : 50,
+        D: isFinite(Number(pct.D)) ? Number(pct.D) : 30,
+        A: isFinite(Number(pct.A)) ? Number(pct.A) : 20,
+      },
+      base: p.base === 'fija' ? 'fija' : 'ingresos',
+      baseFija: Number(p.baseFija) || 0,
+      map: (p.map && typeof p.map === 'object') ? Object.assign({}, p.map) : {},
+    };
+  }
+
+  function applyFinServerPayload(res) {
+    if (!res || typeof res !== 'object') return;
+    if (Array.isArray(res.data)) finMovs = res.data;
+    if (res.listas) mergeFinListas(res.listas);
+    if (Array.isArray(res.cuotas)) finCuotas = res.cuotas;
+    if (Array.isArray(res.suscripciones)) finSubs = res.suscripciones;
+    if (res.plan && typeof res.plan === 'object' && res.plan.pct) finPlan = normFinPlanObj(res.plan);
+    finLastFetch = nowIso();
+    saveFinCache();
+  }
+
   function loadFinLocal() {
     try {
       const rawCfg = global.localStorage.getItem(FIN_CFG_KEY);
@@ -1863,6 +1909,9 @@
       if (rawCache) {
         const ca = JSON.parse(rawCache);
         if (Array.isArray(ca.data)) finMovs = ca.data;
+        if (Array.isArray(ca.cuotas)) finCuotas = ca.cuotas;
+        if (Array.isArray(ca.suscripciones)) finSubs = ca.suscripciones;
+        if (ca.plan && typeof ca.plan === 'object') finPlan = normFinPlanObj(ca.plan);
         if (ca.listas) mergeFinListas(ca.listas);
         finLastFetch = ca.updatedAt || '';
       }
@@ -1871,7 +1920,14 @@
 
   function saveFinCache() {
     try {
-      global.localStorage.setItem(FIN_CACHE_KEY, JSON.stringify({ data: finMovs, listas: finListas, updatedAt: finLastFetch }));
+      global.localStorage.setItem(FIN_CACHE_KEY, JSON.stringify({
+        data: finMovs,
+        cuotas: finCuotas,
+        suscripciones: finSubs,
+        plan: finPlan,
+        listas: finListas,
+        updatedAt: finLastFetch,
+      }));
     } catch (_) {}
   }
 
@@ -1898,6 +1954,10 @@
     return parsed;
   }
 
+  async function finApiPost(payload) {
+    return await botPostApp(payload);
+  }
+
   async function finLoad(showFeedback) {
     if (!finIsConfigured() || finLoading) return;
     finLoading = true;
@@ -1905,10 +1965,7 @@
     if (btn) btn.querySelector('svg')?.classList.add('spin');
     try {
       const res = await finApiGet({ accion: 'listar' });
-      finMovs = Array.isArray(res.data) ? res.data : [];
-      mergeFinListas(res.listas);
-      finLastFetch = nowIso();
-      saveFinCache();
+      applyFinServerPayload(res);
       if (showFeedback) showToast(`Finanzas actualizadas (${finMovs.length})`);
     } catch (err) {
       if (showFeedback) showToast(err.message || 'Error al actualizar Finanzas');
@@ -1922,19 +1979,16 @@
 
   async function finApiSaveMov(mov) {
     const res = await finApiGet({ accion: 'guardar', mov: JSON.stringify(mov) });
-    finMovs = Array.isArray(res.data) ? res.data : finMovs;
-    mergeFinListas(res.listas);
-    finLastFetch = nowIso();
-    saveFinCache();
+    applyFinServerPayload(res);
     renderActiveViews();
+    scheduleNativeSync();
   }
 
   async function finApiDeleteMov(id) {
     const res = await finApiGet({ accion: 'eliminar', id: String(id) });
-    finMovs = Array.isArray(res.data) ? res.data : finMovs.filter(x => x.id !== id);
-    finLastFetch = nowIso();
-    saveFinCache();
+    applyFinServerPayload(res);
     renderActiveViews();
+    scheduleNativeSync();
   }
 
   function finMoveMonth(delta) {
@@ -1944,7 +1998,59 @@
     renderFinanzas();
   }
 
+  function setFinSubView(sv) {
+    finSubView = ['movs', 'cuotas', 'plan'].includes(sv) ? sv : 'movs';
+    renderFinanzas();
+  }
+
+  function finPrimaryAction() {
+    if (finSubView === 'cuotas') openFinCuotaSheet(null);
+    else if (finSubView === 'plan') toggleFinPlanCfg();
+    else openFinMovSheet(null);
+  }
+
   function setFinFilter(f) { finFilter = f; renderFinanzas(); }
+  function setFinCuotasFilter(f) { finCuotasFilter = f === 'finalizadas' ? 'finalizadas' : 'activas'; renderFinCuotasYFijos(); }
+  function setFinSubsFilter(f) { finSubsFilter = f === 'pausadas' ? 'pausadas' : 'activas'; renderFinCuotasYFijos(); }
+
+  function finMesIndex(ym) {
+    const p = String(ym || '').split('-').map(Number);
+    return (p[0] || 0) * 12 + ((p[1] || 1) - 1);
+  }
+
+  function finIndexAMes(idx) {
+    const y = Math.floor(idx / 12);
+    const m = (idx % 12) + 1;
+    return `${y}-${String(m).padStart(2, '0')}`;
+  }
+
+  function finCurYm() {
+    return `${finYear}-${String(finMonth + 1).padStart(2, '0')}`;
+  }
+
+  function cfEstadoCuotaM(c, mesRef) {
+    const cant = Math.max(1, parseInt(c.cuotas, 10) || 1);
+    const total = Math.max(0, Number(c.total) || (Number(c.valorCuota) || 0) * cant);
+    const valor = Math.round((Number(c.valorCuota) || (total / cant)) * 100) / 100;
+    const idxRef = finMesIndex(mesRef);
+    const idxIni = finMesIndex(c.inicioMes || mesRef);
+    const idxFin = idxIni + cant - 1;
+    const diff = idxRef - idxIni;
+    const numeroActual = diff + 1;
+    const vigenteEnMes = diff >= 0 && diff < cant;
+    const finalizada = idxRef > idxFin;
+    const futura = idxRef < idxIni;
+    const pagadas = finalizada ? cant : (futura ? 0 : numeroActual);
+    const restantes = Math.max(0, cant - pagadas);
+    const pagadoMonto = Math.min(total, Math.round(pagadas * valor * 100) / 100);
+    const restanteMonto = Math.max(0, Math.round((total - pagadoMonto) * 100) / 100);
+    return { vigenteEnMes, finalizada, futura, numeroActual, pagadas, restantes, pagadoMonto, restanteMonto, valor, total, cant, finMesStr: finIndexAMes(idxFin) };
+  }
+
+  function cfSubMensualM(s) {
+    const m = Number(s.monto) || 0;
+    return s.frecuencia === 'anual' ? (m / 12) : m;
+  }
 
   function renderFinanzas() {
     const mesCap = MESES[finMonth].charAt(0).toUpperCase() + MESES[finMonth].slice(1);
@@ -1952,15 +2058,34 @@
 
     const ok = finIsConfigured();
     $('fin-setup-card').hidden = ok;
-    $('fin-summary-card').hidden = !ok;
+    if ($('fin-sub-seg')) $('fin-sub-seg').hidden = !ok;
+
+    document.querySelectorAll('#fin-sub-seg button').forEach(b => {
+      b.classList.toggle('active', b.dataset.sv === finSubView);
+    });
+    if ($('fin-sv-movs')) $('fin-sv-movs').hidden = !ok || finSubView !== 'movs';
+    if ($('fin-sv-cuotas')) $('fin-sv-cuotas').hidden = !ok || finSubView !== 'cuotas';
+    if ($('fin-sv-plan')) $('fin-sv-plan').hidden = !ok || finSubView !== 'plan';
+
+    if (!ok) {
+      if ($('fin-list')) $('fin-list').innerHTML = '';
+      return;
+    }
+
+    if (finSubView === 'cuotas') {
+      renderFinCuotasYFijos();
+      return;
+    }
+    if (finSubView === 'plan') {
+      renderFinPlan();
+      return;
+    }
 
     document.querySelectorAll('#fin-filter-chips .m-chip').forEach(b => {
       b.classList.toggle('active', b.dataset.f === finFilter);
     });
 
-    if (!ok) { $('fin-list').innerHTML = ''; return; }
-
-    const ym = `${finYear}-${String(finMonth + 1).padStart(2, '0')}`;
+    const ym = finCurYm();
     const mesMovs = finMovs.filter(m => String(m.fecha || '').slice(0, 7) === ym);
 
     let ing = 0, gas = 0;
@@ -2052,6 +2177,552 @@
     });
   }
 
+  // ── FINANZAS SUBVISTA 2: CUOTAS Y FIJOS ─────────────────────────────────
+  function renderFinCuotasYFijos() {
+    const ym = finCurYm();
+    const idxBase = finMesIndex(ym);
+
+    let compCuo = 0, compSub = 0, saldoPend = 0, activasCnt = 0, subsAnual = 0, subsActCnt = 0;
+    finCuotas.forEach(c => {
+      const st = cfEstadoCuotaM(c, ym);
+      if (!st.finalizada) activasCnt++;
+      if ((c.moneda || 'ARS') === 'ARS') {
+        if (st.vigenteEnMes) compCuo += st.valor;
+        if (!st.finalizada) saldoPend += st.restanteMonto;
+      }
+    });
+    finSubs.forEach(s => {
+      if (s.activa === false) return;
+      subsActCnt++;
+      if ((s.moneda || 'ARS') === 'ARS') {
+        const m = cfSubMensualM(s);
+        compSub += m;
+        subsAnual += m * 12;
+      }
+    });
+
+    if ($('m-cf-kpi-mes')) $('m-cf-kpi-mes').textContent = formatMoneyCompact(compCuo + compSub, 'ARS');
+    if ($('m-cf-kpi-mes-sub')) $('m-cf-kpi-mes-sub').textContent = `C: ${formatMoneyCompact(compCuo, 'ARS')} · F: ${formatMoneyCompact(compSub, 'ARS')}`;
+    if ($('m-cf-kpi-saldo')) $('m-cf-kpi-saldo').textContent = formatMoneyCompact(saldoPend, 'ARS');
+    if ($('m-cf-kpi-saldo-sub')) $('m-cf-kpi-saldo-sub').textContent = `${activasCnt} ${activasCnt === 1 ? 'activa' : 'activas'}`;
+    if ($('m-cf-kpi-anual')) $('m-cf-kpi-anual').textContent = formatMoneyCompact(subsAnual, 'ARS');
+    if ($('m-cf-kpi-anual-sub')) $('m-cf-kpi-anual-sub').textContent = `${subsActCnt} ${subsActCnt === 1 ? 'activa' : 'activas'}`;
+
+    const projBox = $('m-cf-proj-bars');
+    if (projBox) {
+      const months = [];
+      let maxTot = 1;
+      for (let i = 0; i < 6; i++) {
+        const mYm = finIndexAMes(idxBase + i);
+        let cSum = 0, sSum = 0;
+        finCuotas.forEach(c => {
+          if ((c.moneda || 'ARS') !== 'ARS') return;
+          const st = cfEstadoCuotaM(c, mYm);
+          if (st.vigenteEnMes) cSum += st.valor;
+        });
+        finSubs.forEach(s => {
+          if (s.activa === false || (s.moneda || 'ARS') !== 'ARS') return;
+          sSum += cfSubMensualM(s);
+        });
+        const tot = cSum + sSum;
+        if (tot > maxTot) maxTot = tot;
+        const moIdx = parseInt(mYm.slice(5, 7), 10) - 1;
+        months.push({ lbl: MESES[moIdx].slice(0, 3), cSum, sSum, tot });
+      }
+      projBox.innerHTML = months.map(m => {
+        const hC = m.cSum > 0 ? Math.max(4, Math.round((m.cSum / maxTot) * 58)) : 0;
+        const hS = m.sSum > 0 ? Math.max(4, Math.round((m.sSum / maxTot) * 58)) : 0;
+        return `<div class="cf-proj-col">
+          <span class="cf-proj-amt">${m.tot > 0 ? esc(formatMoneyCompact(m.tot, 'ARS')) : '—'}</span>
+          <div class="cf-proj-stack">
+            ${hC ? `<div class="cf-proj-seg-c" style="height:${hC}px"></div>` : ''}
+            ${hS ? `<div class="cf-proj-seg-s" style="height:${hS}px"></div>` : ''}
+          </div>
+          <span class="cf-proj-lbl">${esc(m.lbl)}</span>
+        </div>`;
+      }).join('');
+    }
+
+    document.querySelectorAll('#m-cf-cuotas-seg button').forEach(b => b.classList.toggle('active', b.dataset.f === finCuotasFilter));
+    document.querySelectorAll('#m-cf-subs-seg button').forEach(b => b.classList.toggle('active', b.dataset.f === finSubsFilter));
+
+    const cList = $('m-cf-cuotas-list');
+    if (cList) {
+      const items = finCuotas.map(c => ({ c, st: cfEstadoCuotaM(c, ym) }))
+        .filter(({ st }) => finCuotasFilter === 'finalizadas' ? st.finalizada : !st.finalizada);
+      cList.innerHTML = '';
+      if (!items.length) {
+        cList.innerHTML = `<div class="m-empty">${finCuotas.length ? 'No hay compras en este filtro.' : 'Todavía no cargaste compras en cuotas.'}</div>`;
+      } else {
+        items.forEach(({ c, st }) => {
+          const pct = Math.min(100, Math.round((st.pagadas / st.cant) * 100));
+          const card = document.createElement('div');
+          card.className = 'cf-item-card';
+          const badgeTxt = st.finalizada ? 'Finalizada' : (st.futura ? `Inicia ${c.inicioMes}` : `Cuota ${st.numeroActual}/${st.cant}`);
+          card.innerHTML = `
+            <div class="m-row-between">
+              <div style="min-width:0">
+                <div class="m-card-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.desc)}</div>
+                <div class="m-card-sub">${esc(c.tarjeta || 'Tarjeta')} · ${esc(c.categoria || 'Crédito')}</div>
+              </div>
+              <span class="m-pill-tag ${st.vigenteEnMes ? 'now' : ''}">${esc(badgeTxt)}</span>
+            </div>
+            <div class="m-row-between">
+              <b style="font-size:15px;font-variant-numeric:tabular-nums">${esc(formatMoney(st.valor, c.moneda))}<span class="m-card-sub"> /mes</span></b>
+              <span class="m-card-sub">${st.finalizada ? `Total ${formatMoney(st.total, c.moneda)}` : `Restan ${st.restantes} (${formatMoney(st.restanteMonto, c.moneda)})`}</span>
+            </div>
+            <div class="cf-prog-track"><i style="width:${pct}%"></i></div>
+            <div class="m-row" style="justify-content:flex-end;gap:6px">
+              <button type="button" class="m-btn m-btn-sm" data-act="mov">Cargar cuota</button>
+              <button type="button" class="m-btn m-btn-sm" data-act="edit">Editar</button>
+            </div>`;
+          card.querySelector('[data-act="mov"]').onclick = () => {
+            openFinMovSheet({
+              tipo: 'Gasto',
+              monto: st.valor,
+              descripcion: `${c.desc} (${Math.min(st.cant, Math.max(1, st.numeroActual))}/${st.cant})`,
+              categoria: c.categoria || 'Crédito',
+              cuenta: c.tarjeta || 'Tarjeta de crédito',
+              medio: 'Crédito',
+              moneda: c.moneda || 'ARS',
+              notas: c.notas || '',
+            });
+          };
+          card.querySelector('[data-act="edit"]').onclick = () => openFinCuotaSheet(c.id);
+          cList.appendChild(card);
+        });
+      }
+    }
+
+    const sList = $('m-cf-subs-list');
+    if (sList) {
+      const items = finSubs.filter(s => finSubsFilter === 'pausadas' ? s.activa === false : s.activa !== false);
+      sList.innerHTML = '';
+      if (!items.length) {
+        sList.innerHTML = `<div class="m-empty">${finSubs.length ? 'No hay suscripciones en este filtro.' : 'Todavía no cargaste suscripciones o gastos fijos.'}</div>`;
+      } else {
+        items.forEach(s => {
+          const isAct = s.activa !== false;
+          const card = document.createElement('div');
+          card.className = 'cf-item-card' + (isAct ? '' : ' paused');
+          const frecLbl = s.frecuencia === 'anual' ? '/año' : '/mes';
+          card.innerHTML = `
+            <div class="m-row-between">
+              <div style="min-width:0">
+                <div class="m-card-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.nombre)}</div>
+                <div class="m-card-sub">${esc([s.cuenta || s.medio || 'Fijo', s.categoria || 'Suscripciones'].filter(Boolean).join(' · '))}</div>
+              </div>
+              <span class="m-pill-tag">Día ${s.diaCobro || 1}</span>
+            </div>
+            <div class="m-row-between">
+              <b style="font-size:15px;font-variant-numeric:tabular-nums">${esc(formatMoney(s.monto, s.moneda))}<span class="m-card-sub">${frecLbl}</span></b>
+              <div class="m-row" style="gap:6px">
+                <button type="button" class="m-btn m-btn-sm" data-act="toggle">${isAct ? 'Pausar' : 'Activar'}</button>
+                <button type="button" class="m-btn m-btn-sm" data-act="mov">Cargar</button>
+                <button type="button" class="m-btn m-btn-sm" data-act="edit">Editar</button>
+              </div>
+            </div>`;
+          card.querySelector('[data-act="toggle"]').onclick = () => toggleFinSubActivaMobile(s.id);
+          card.querySelector('[data-act="mov"]').onclick = () => {
+            openFinMovSheet({
+              tipo: 'Gasto',
+              monto: s.monto,
+              descripcion: s.nombre,
+              categoria: s.categoria || 'Suscripciones',
+              cuenta: s.cuenta || 'Mercado Pago',
+              medio: s.medio || 'Débito',
+              moneda: s.moneda || 'ARS',
+              notas: s.notas || '',
+            });
+          };
+          card.querySelector('[data-act="edit"]').onclick = () => openFinSubSheet(s.id);
+          sList.appendChild(card);
+        });
+      }
+    }
+  }
+
+  function syncFinCuotaCalc(origen) {
+    const cant = Math.max(1, parseInt($('sh-cuo-cant')?.value, 10) || 1);
+    const totEl = $('sh-cuo-total');
+    const valEl = $('sh-cuo-valor');
+    const tot = parseFloat(totEl?.value) || 0;
+    const val = parseFloat(valEl?.value) || 0;
+    if (origen === 'total' && tot > 0) valEl.value = (Math.round((tot / cant) * 100) / 100).toString();
+    else if (origen === 'valor' && val > 0) totEl.value = (Math.round((val * cant) * 100) / 100).toString();
+    else if (origen === 'cant') {
+      if (tot > 0) valEl.value = (Math.round((tot / cant) * 100) / 100).toString();
+      else if (val > 0) totEl.value = (Math.round((val * cant) * 100) / 100).toString();
+    }
+  }
+
+  function openFinCuotaSheet(id) {
+    if (!finIsConfigured()) { openFinConfigSheet(); return; }
+    const c = id ? finCuotas.find(x => x.id === id) : null;
+    editingFinCuotaId = c ? c.id : null;
+    $('sh-cuo-header').textContent = c ? 'Editar compra en cuotas' : 'Nueva compra en cuotas';
+    $('sh-cuo-desc').value = c ? c.desc : '';
+    $('sh-cuo-total').value = c ? c.total : '';
+    $('sh-cuo-valor').value = c ? c.valorCuota : '';
+    $('sh-cuo-cant').value = c ? c.cuotas : 3;
+    $('sh-cuo-inicio').value = c ? c.inicioMes : finCurYm();
+    $('sh-cuo-tarjeta').value = c ? (c.tarjeta || 'Tarjeta de crédito') : 'Tarjeta de crédito';
+    $('sh-cuo-moneda').value = c ? (c.moneda || 'ARS') : 'ARS';
+    $('sh-cuo-notas').value = c ? (c.notas || '') : '';
+    fillSelect('sh-cuo-cat', finListas.categorias, (c && c.categoria) || 'Otros');
+    $('sh-cuo-err').hidden = true;
+    $('sh-cuo-del').hidden = !c;
+    openSheet('sheet-fin-cuota');
+  }
+
+  async function saveFinCuotaSheet() {
+    const desc = $('sh-cuo-desc').value.trim();
+    const cant = Math.max(1, parseInt($('sh-cuo-cant').value, 10) || 0);
+    let total = parseFloat($('sh-cuo-total').value) || 0;
+    const val = parseFloat($('sh-cuo-valor').value) || 0;
+    if (!total && val > 0) total = Math.round(val * cant * 100) / 100;
+    const inicioMes = $('sh-cuo-inicio').value;
+    const errEl = $('sh-cuo-err');
+
+    if (!desc || !(total > 0) || !/^\d{4}-\d{2}$/.test(inicioMes)) {
+      errEl.textContent = 'Completá descripción, monto y mes de la 1.ª cuota.';
+      errEl.hidden = false;
+      return;
+    }
+
+    const cuota = {
+      id: editingFinCuotaId || genId('cuo_'),
+      desc,
+      total: Math.round(total * 100) / 100,
+      valorCuota: Math.round((total / cant) * 100) / 100,
+      cuotas: cant,
+      inicioMes,
+      tarjeta: $('sh-cuo-tarjeta').value.trim() || 'Tarjeta de crédito',
+      moneda: $('sh-cuo-moneda').value || 'ARS',
+      categoria: $('sh-cuo-cat').value || 'Crédito',
+      notas: $('sh-cuo-notas').value.trim(),
+    };
+
+    const btn = $('sh-cuo-save-btn');
+    btn.disabled = true; btn.textContent = 'Guardando...';
+    errEl.hidden = true;
+    try {
+      const res = await finApiPost({ accion: 'guardar_cuota', cuota });
+      applyFinServerPayload(res);
+      editingFinCuotaId = null;
+      closeSheet('sheet-fin-cuota');
+      renderActiveViews();
+      showToast('Cuota guardada en Sheets');
+    } catch (err) {
+      errEl.textContent = err.message || 'No se pudo guardar.';
+      errEl.hidden = false;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Guardar';
+    }
+  }
+
+  async function deleteFinCuotaSheet() {
+    if (!editingFinCuotaId) return;
+    const ok = await askConfirm('Eliminar cuota', 'Se borrará esta compra en cuotas de tu Google Sheet.', 'Eliminar');
+    if (!ok) return;
+    try {
+      const res = await finApiPost({ accion: 'eliminar_cuota', id: editingFinCuotaId });
+      applyFinServerPayload(res);
+      editingFinCuotaId = null;
+      closeSheet('sheet-fin-cuota');
+      renderActiveViews();
+      showToast('Cuota eliminada');
+    } catch (err) {
+      $('sh-cuo-err').textContent = err.message || 'No se pudo eliminar.';
+      $('sh-cuo-err').hidden = false;
+    }
+  }
+
+  function openFinSubSheet(id) {
+    if (!finIsConfigured()) { openFinConfigSheet(); return; }
+    const s = id ? finSubs.find(x => x.id === id) : null;
+    editingFinSubId = s ? s.id : null;
+    $('sh-sub-header').textContent = s ? 'Editar suscripción' : 'Nueva suscripción o fijo';
+    $('sh-sub-nombre').value = s ? s.nombre : '';
+    $('sh-sub-monto').value = s ? s.monto : '';
+    $('sh-sub-moneda').value = s ? (s.moneda || 'ARS') : 'ARS';
+    $('sh-sub-frec').value = s ? (s.frecuencia || 'mensual') : 'mensual';
+    $('sh-sub-dia').value = s ? (s.diaCobro || 1) : 1;
+    $('sh-sub-cuenta').value = s ? (s.cuenta || '') : 'Mercado Pago';
+    $('sh-sub-estado').value = s ? (s.activa === false ? 'pausada' : 'activa') : 'activa';
+    $('sh-sub-notas').value = s ? (s.notas || '') : '';
+    fillSelect('sh-sub-medio', finListas.medios, (s && s.medio) || 'Débito');
+    fillSelect('sh-sub-cat', finListas.categorias, (s && s.categoria) || 'Suscripciones');
+    $('sh-sub-err').hidden = true;
+    $('sh-sub-del').hidden = !s;
+    openSheet('sheet-fin-sub');
+  }
+
+  async function saveFinSubSheet() {
+    const nombre = $('sh-sub-nombre').value.trim();
+    const monto = parseFloat($('sh-sub-monto').value) || 0;
+    const diaCobro = Math.max(1, Math.min(31, parseInt($('sh-sub-dia').value, 10) || 1));
+    const errEl = $('sh-sub-err');
+    if (!nombre || !(monto > 0)) {
+      errEl.textContent = 'Ingresá nombre y un monto mayor a 0.';
+      errEl.hidden = false;
+      return;
+    }
+
+    const sub = {
+      id: editingFinSubId || genId('sub_'),
+      nombre,
+      monto: Math.round(monto * 100) / 100,
+      moneda: $('sh-sub-moneda').value || 'ARS',
+      frecuencia: $('sh-sub-frec').value === 'anual' ? 'anual' : 'mensual',
+      diaCobro,
+      cuenta: $('sh-sub-cuenta').value.trim(),
+      medio: $('sh-sub-medio').value || 'Débito',
+      categoria: $('sh-sub-cat').value || 'Suscripciones',
+      activa: $('sh-sub-estado').value === 'activa',
+      notas: $('sh-sub-notas').value.trim(),
+    };
+
+    const btn = $('sh-sub-save-btn');
+    btn.disabled = true; btn.textContent = 'Guardando...';
+    errEl.hidden = true;
+    try {
+      const res = await finApiPost({ accion: 'guardar_sub', sub });
+      applyFinServerPayload(res);
+      editingFinSubId = null;
+      closeSheet('sheet-fin-sub');
+      renderActiveViews();
+      showToast('Suscripción guardada en Sheets');
+    } catch (err) {
+      errEl.textContent = err.message || 'No se pudo guardar.';
+      errEl.hidden = false;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Guardar';
+    }
+  }
+
+  async function toggleFinSubActivaMobile(id) {
+    const s = finSubs.find(x => x.id === id);
+    if (!s) return;
+    const updated = Object.assign({}, s, { activa: s.activa === false });
+    try {
+      const res = await finApiPost({ accion: 'guardar_sub', sub: updated });
+      applyFinServerPayload(res);
+      renderActiveViews();
+      showToast(updated.activa ? 'Suscripción activada' : 'Suscripción pausada');
+    } catch (err) {
+      showToast(err.message || 'Error al actualizar');
+    }
+  }
+
+  async function deleteFinSubSheet() {
+    if (!editingFinSubId) return;
+    const ok = await askConfirm('Eliminar suscripción', 'Se borrará esta suscripción de tu Google Sheet.', 'Eliminar');
+    if (!ok) return;
+    try {
+      const res = await finApiPost({ accion: 'eliminar_sub', id: editingFinSubId });
+      applyFinServerPayload(res);
+      editingFinSubId = null;
+      closeSheet('sheet-fin-sub');
+      renderActiveViews();
+      showToast('Suscripción eliminada');
+    } catch (err) {
+      $('sh-sub-err').textContent = err.message || 'No se pudo eliminar.';
+      $('sh-sub-err').hidden = false;
+    }
+  }
+
+  // ── FINANZAS SUBVISTA 3: PLAN DE AHORRO ─────────────────────────────────
+  function _normCatStr(t) {
+    return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  }
+
+  function finPlanBucket(cat) {
+    const map = (finPlan && finPlan.map) || {};
+    if (cat in map) return map[cat];
+    const n = _normCatStr(cat);
+    for (const k in PLAN_DEF) if (PLAN_DEF[k].includes(n)) return k;
+    return '';
+  }
+
+  function finPlanCalc() {
+    const ym = finCurYm();
+    const movs = finMovs.filter(m => String(m.fecha || '').slice(0, 7) === ym && (m.moneda || 'ARS') === 'ARS' && (m.estado || 'Confirmado') === 'Confirmado');
+    const ing = movs.filter(m => m.tipo === 'Ingreso').reduce((s, m) => s + (Number(m.monto) || 0), 0);
+    const base = finPlan.base === 'fija' ? (Number(finPlan.baseFija) || 0) : ing;
+    const real = { N: 0, D: 0, A: 0, S: 0 };
+    movs.filter(m => m.tipo === 'Gasto').forEach(m => {
+      const k = finPlanBucket(m.categoria) || 'S';
+      real[k] += Number(m.monto) || 0;
+    });
+    const ahorrado = Math.max(0, base - real.N - real.D - real.S);
+    return { base, ing, real, ahorrado };
+  }
+
+  function renderFinPlan() {
+    const c = finPlanCalc();
+    const pct = finPlan.pct || { N: 50, D: 30, A: 20 };
+    if ($('m-plan-ratio-lbl')) $('m-plan-ratio-lbl').textContent = `${pct.N} / ${pct.D} / ${pct.A} · Base ${formatMoney(c.base, 'ARS')}`;
+
+    const donutBox = $('m-plan-donut');
+    if (donutBox) {
+      const totalBase = c.base > 0 ? c.base : 1;
+      const parts = [
+        { k: 'N', val: c.real.N, frac: Math.min(1, c.real.N / totalBase), color: PLAN_B.N.color },
+        { k: 'D', val: c.real.D, frac: Math.min(1, c.real.D / totalBase), color: PLAN_B.D.color },
+        { k: 'A', val: c.ahorrado, frac: Math.min(1, c.ahorrado / totalBase), color: PLAN_B.A.color },
+      ];
+      const R = 56, C = 2 * Math.PI * R;
+      let off = 0;
+      const segs = parts.filter(p => p.frac > 0.005).map(p => {
+        const len = Math.max(2, p.frac * C - 3);
+        const s = `<circle cx="74" cy="74" r="${R}" fill="none" stroke="${p.color}" stroke-width="13" stroke-linecap="round" stroke-dasharray="${len} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 74 74)"/>`;
+        off += p.frac * C;
+        return s;
+      }).join('');
+      const ahoPct = c.base > 0 ? Math.round((c.ahorrado / c.base) * 100) : 0;
+      donutBox.innerHTML = `
+        <svg class="m-plan-donut-svg" viewBox="0 0 148 148">
+          <circle cx="74" cy="74" r="${R}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="13"/>
+          ${segs}
+          <text x="74" y="70" text-anchor="middle" fill="#f3f3f6" font-size="22" font-weight="600">${ahoPct}%</text>
+          <text x="74" y="88" text-anchor="middle" fill="rgba(243,243,246,0.5)" font-size="11">Ahorro real</text>
+        </svg>
+        <div class="m-plan-legend">
+          <div class="m-plan-legend-row"><span><i class="m-dot" style="--c:${PLAN_B.N.color};display:inline-block;margin-right:6px"></i>Nec.</span><b>${esc(formatMoneyCompact(c.real.N, 'ARS'))}</b></div>
+          <div class="m-plan-legend-row"><span><i class="m-dot" style="--c:${PLAN_B.D.color};display:inline-block;margin-right:6px"></i>Des.</span><b>${esc(formatMoneyCompact(c.real.D, 'ARS'))}</b></div>
+          <div class="m-plan-legend-row"><span><i class="m-dot" style="--c:${PLAN_B.A.color};display:inline-block;margin-right:6px"></i>Aho.</span><b>${esc(formatMoneyCompact(c.ahorrado, 'ARS'))}</b></div>
+        </div>`;
+    }
+
+    const cardsBox = $('m-plan-cards');
+    if (cardsBox) {
+      cardsBox.innerHTML = ['N', 'D', 'A'].map(k => {
+        const meta = Math.round((c.base * (pct[k] / 100)) * 100) / 100;
+        const usado = k === 'A' ? c.ahorrado : c.real[k];
+        const dif = k === 'A' ? (usado - meta) : (meta - usado);
+        const barPct = meta > 0 ? Math.min(100, Math.round((usado / meta) * 100)) : 0;
+        const bad = k === 'A' ? (usado < meta && c.base > 0) : (usado > meta && meta > 0);
+        return `<div class="cf-item-card">
+          <div class="m-row-between">
+            <span class="m-card-title"><i class="m-dot" style="--c:${PLAN_B[k].color};display:inline-block;margin-right:7px"></i>${PLAN_B[k].nombre} (${pct[k]}%)</span>
+            <span class="m-pill-tag ${bad ? 'late' : 'now'}">${barPct}%</span>
+          </div>
+          <div class="m-plan-bar-track"><i style="width:${barPct}%;background:${bad ? '#f87171' : PLAN_B[k].color}"></i></div>
+          <div class="m-plan-nums">
+            <div><small>Meta</small><b>${esc(formatMoney(meta, 'ARS'))}</b></div>
+            <div><small>${k === 'A' ? 'Ahorrado' : 'Gastado'}</small><b>${esc(formatMoney(usado, 'ARS'))}</b></div>
+            <div><small>${k === 'A' ? 'Diferencia' : 'Disponible'}</small><b class="${dif < 0 ? 'fin-down' : 'fin-up'}">${esc(formatMoney(dif, 'ARS'))}</b></div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    const cfgCard = $('m-plan-cfg-card');
+    if (cfgCard) {
+      cfgCard.hidden = !finPlanCfgOpen;
+      if (finPlanCfgOpen) fillFinPlanCfgForm();
+    }
+  }
+
+  function toggleFinPlanCfg() {
+    finPlanCfgOpen = !finPlanCfgOpen;
+    renderFinPlan();
+  }
+
+  function fillFinPlanCfgForm() {
+    const pct = finPlan.pct || { N: 50, D: 30, A: 20 };
+    if ($('m-plan-p-N')) $('m-plan-p-N').value = pct.N;
+    if ($('m-plan-p-D')) $('m-plan-p-D').value = pct.D;
+    if ($('m-plan-p-A')) $('m-plan-p-A').value = pct.A;
+    if ($('m-plan-base')) $('m-plan-base').value = finPlan.base || 'ingresos';
+    if ($('m-plan-fija')) $('m-plan-fija').value = finPlan.baseFija || '';
+    onFinPlanBaseChange();
+
+    const cats = [...new Set([
+      ...finListas.categorias,
+      ...finMovs.filter(m => m.tipo === 'Gasto').map(m => m.categoria).filter(Boolean),
+    ])].sort();
+    const mapBox = $('m-plan-map');
+    if (!mapBox) return;
+    mapBox.innerHTML = '';
+    cats.forEach(cat => {
+      const cur = finPlanBucket(cat);
+      const row = document.createElement('div');
+      row.className = 'm-plan-map-row';
+      row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(cat)}</span>`;
+      const seg = document.createElement('div');
+      seg.className = 'm-seg';
+      [['N', 'Nec'], ['D', 'Des'], ['A', 'Aho'], ['', '—']].forEach(([val, lbl]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = cur === val ? 'active' : '';
+        b.textContent = lbl;
+        b.onclick = () => setFinPlanCatMap(cat, val);
+        seg.appendChild(b);
+      });
+      row.appendChild(seg);
+      mapBox.appendChild(row);
+    });
+  }
+
+  function onFinPlanBaseChange() {
+    if ($('m-plan-fija-wrap')) $('m-plan-fija-wrap').hidden = $('m-plan-base')?.value !== 'fija';
+  }
+
+  function applyFinPlanPreset(n, d, a) {
+    if ($('m-plan-p-N')) $('m-plan-p-N').value = n;
+    if ($('m-plan-p-D')) $('m-plan-p-D').value = d;
+    if ($('m-plan-p-A')) $('m-plan-p-A').value = a;
+  }
+
+  async function setFinPlanCatMap(cat, bucket) {
+    if (!finPlan.map) finPlan.map = {};
+    finPlan.map[cat] = bucket;
+    saveFinCache();
+    renderFinPlan();
+    try {
+      const res = await finApiPost({ accion: 'guardar_plan', plan: finPlan });
+      applyFinServerPayload(res);
+      renderFinPlan();
+    } catch (err) {
+      showToast(err.message || 'No se pudo sincronizar el plan');
+    }
+  }
+
+  async function saveFinPlanCfg() {
+    const N = parseFloat($('m-plan-p-N').value) || 0;
+    const D = parseFloat($('m-plan-p-D').value) || 0;
+    const A = parseFloat($('m-plan-p-A').value) || 0;
+    const errEl = $('m-plan-cfg-err');
+    if (Math.abs((N + D + A) - 100) > 0.05) {
+      errEl.className = 'm-feedback err';
+      errEl.textContent = `Los porcentajes suman ${N + D + A}%. Tienen que sumar 100%.`;
+      return;
+    }
+    const nextPlan = {
+      pct: { N, D, A },
+      base: $('m-plan-base').value === 'fija' ? 'fija' : 'ingresos',
+      baseFija: parseFloat($('m-plan-fija').value) || 0,
+      map: finPlan.map || {},
+    };
+    const btn = $('m-plan-save-btn');
+    btn.disabled = true; btn.textContent = 'Guardando...';
+    errEl.textContent = '';
+    try {
+      const res = await finApiPost({ accion: 'guardar_plan', plan: nextPlan });
+      applyFinServerPayload(res);
+      finPlanCfgOpen = false;
+      renderFinPlan();
+      showToast('Plan de ahorro guardado en Sheets');
+    } catch (err) {
+      errEl.className = 'm-feedback err';
+      errEl.textContent = err.message || 'Error al guardar el plan.';
+    } finally {
+      btn.disabled = false; btn.textContent = 'Guardar plan en Sheets';
+    }
+  }
+
   function openFinConfigSheet() {
     $('sh-fc-url').value = finCfg.url || '';
     $('sh-fc-token').value = finCfg.token || '';
@@ -2086,11 +2757,8 @@
     finCfg = { url, token };
     try {
       const res = await finApiGet({ accion: 'listar' });
-      finMovs = Array.isArray(res.data) ? res.data : [];
-      mergeFinListas(res.listas);
-      finLastFetch = nowIso();
       global.localStorage.setItem(FIN_CFG_KEY, JSON.stringify(finCfg));
-      saveFinCache();
+      applyFinServerPayload(res);
       closeSheet('sheet-fin-config');
       renderActiveViews();
       showToast(`Finanzas y Bot conectados (${finMovs.length} movs)`);
@@ -2109,6 +2777,9 @@
     if (!ok) return;
     finCfg = { url: '', token: '' };
     finMovs = [];
+    finCuotas = [];
+    finSubs = [];
+    finPlan = normFinPlanObj(null);
     finLastFetch = '';
     try {
       global.localStorage.removeItem(FIN_CFG_KEY);
@@ -4416,7 +5087,7 @@
     switchTab, openSub, openSheet, closeSheet, resolveConfirm,
     focusBotInput, clearBotChat, botQuickPrompt, botSendText, botPickFile, botHandleFile, botHandleSharedFile, botRemoveAttachment, botToggleMic,
     enterBotExpanded, exitBotExpanded, onBotInputFocus, onBotInputTyping, openImgLightbox, closeImgLightbox, showToast, syncWidgetsAndReminders, applyNativeWidgetMutations, openPinnedNote,
-    finMoveMonth, finLoad, setFinFilter, renderFinanzas, openFinConfigSheet, saveFinConfig, clearFinConfig, openFinMovSheet, onFinTipoChange, saveFinMovSheet, deleteFinMovSheet,
+    finMoveMonth, finLoad, setFinSubView, finPrimaryAction, setFinFilter, setFinCuotasFilter, setFinSubsFilter, renderFinanzas, openFinConfigSheet, saveFinConfig, clearFinConfig, openFinMovSheet, onFinTipoChange, saveFinMovSheet, deleteFinMovSheet, syncFinCuotaCalc, openFinCuotaSheet, saveFinCuotaSheet, deleteFinCuotaSheet, openFinSubSheet, saveFinSubSheet, deleteFinSubSheet, toggleFinPlanCfg, onFinPlanBaseChange, applyFinPlanPreset, saveFinPlanCfg,
     toggleTaskSearch, setTaskCol, setTaskFilter, renderTareas, quickAddTask, openTaskSheet, saveTaskSheet, deleteTaskFromSheet, clearDoneTasks,
     itinMoveWeek, itinGoToday, openItinSheet, onItinRepChange, saveItinSheet, requestDeleteItin, confirmDeleteItin,
     setNoteFilter, renderNotas, createNote, closeNoteEditor, setNoteMode, onNoteInput, toggleActiveNotePin, deleteActiveNote, noteFmt, toggleMdLine,

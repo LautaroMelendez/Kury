@@ -3028,7 +3028,7 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception ignored) {
         }
-        return "1.2.0";
+        return "1.2.1";
     }
 
     private int readVersionCode() {
@@ -5731,7 +5731,7 @@ def main():
         patch_web_bridges(only_local=True)
         return
 
-    ver_name = (os.environ.get('MOBILE_VERSION') or '1.2.0').strip()
+    ver_name = (os.environ.get('MOBILE_VERSION') or '1.2.1').strip()
     run_num = int(os.environ.get('GITHUB_RUN_NUMBER') or '10')
     ver_code = 10000 + run_num
     patch_gradle_maven_mirrors()

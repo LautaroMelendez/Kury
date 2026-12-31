@@ -313,51 +313,170 @@
             <button type="button" class="m-icon-btn sm" onclick="App.openFinConfigSheet()" title="Configurar Apps Script" aria-label="Configurar Finanzas">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             </button>
-            <button type="button" class="m-icon-btn primary" onclick="App.openFinMovSheet(null)" title="Nuevo movimiento" aria-label="Nuevo movimiento">
+            <button type="button" class="m-icon-btn primary" id="fin-add-main-btn" onclick="App.finPrimaryAction()" title="Agregar" aria-label="Agregar">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             </button>
           </div>
         </div>
 
+        <div class="m-seg" id="fin-sub-seg">
+          <button type="button" class="active" data-sv="movs" onclick="App.setFinSubView('movs')">Movimientos</button>
+          <button type="button" data-sv="cuotas" onclick="App.setFinSubView('cuotas')">Cuotas y Fijos</button>
+          <button type="button" data-sv="plan" onclick="App.setFinSubView('plan')">Plan</button>
+        </div>
+
         <div class="m-card" id="fin-setup-card" hidden>
           <div class="m-card-title">Conectar Finanzas y Bot de recibos</div>
-          <div class="m-card-sub">Pegá la URL /exec de tu proyecto de Google Apps Script y tu TOKEN. Se guardan únicamente en este celular para leer y cargar directo en tu hoja Movimientos.</div>
+          <div class="m-card-sub">Pegá la URL /exec de tu proyecto de Google Apps Script y tu TOKEN. Se guardan únicamente en este celular para sincronizar Movimientos, Cuotas, Suscripciones y Plan con Google Sheets.</div>
           <button type="button" class="m-btn m-btn-primary m-btn-sm" style="align-self:flex-start" onclick="App.openFinConfigSheet()">Configurar conexión</button>
         </div>
 
-        <div class="m-card" id="fin-summary-card">
+        <!-- SUBVISTA 1: MOVIMIENTOS -->
+        <div class="fin-sv-wrap" id="fin-sv-movs">
+          <div class="m-card" id="fin-summary-card">
+            <div class="m-row-between">
+              <div>
+                <div class="m-card-sub" id="fin-bal-lbl">Balance del mes (ARS)</div>
+                <div class="fin-big-bal" id="fin-bal-val">$ 0,00</div>
+              </div>
+              <div class="fin-sync-state" id="fin-sync-state"></div>
+            </div>
+            <div class="fin-kpis">
+              <div class="fin-kpi">
+                <span class="m-card-sub">Ingresos</span>
+                <b class="fin-up" id="fin-in-val">$ 0,00</b>
+              </div>
+              <div class="fin-kpi">
+                <span class="m-card-sub">Gastos</span>
+                <b class="fin-down" id="fin-out-val">$ 0,00</b>
+              </div>
+            </div>
+            <div class="fin-cats-bar" id="fin-cats-bar"></div>
+          </div>
+
+          <div class="m-row" style="gap:8px">
+            <input type="search" class="m-input" id="fin-search" placeholder="Buscar movimiento..." oninput="App.renderFinanzas()">
+          </div>
+
+          <div class="m-chips" id="fin-filter-chips">
+            <button type="button" class="m-chip active" data-f="all" onclick="App.setFinFilter('all')">Todos</button>
+            <button type="button" class="m-chip" data-f="Gasto" onclick="App.setFinFilter('Gasto')">Gastos</button>
+            <button type="button" class="m-chip" data-f="Ingreso" onclick="App.setFinFilter('Ingreso')">Ingresos</button>
+            <button type="button" class="m-chip" data-f="Transferencia" onclick="App.setFinFilter('Transferencia')">Transferencias</button>
+          </div>
+
+          <div class="fin-list" id="fin-list"></div>
+        </div>
+
+        <!-- SUBVISTA 2: CUOTAS Y FIJOS -->
+        <div class="fin-sv-wrap" id="fin-sv-cuotas" hidden>
+          <div class="cf-kpis-m">
+            <div class="m-card cf-kpi-card">
+              <span class="m-card-sub">Comprometido mes</span>
+              <b id="m-cf-kpi-mes">$ 0,00</b>
+              <small id="m-cf-kpi-mes-sub">Cuotas + fijos</small>
+            </div>
+            <div class="m-card cf-kpi-card">
+              <span class="m-card-sub">Saldo en cuotas</span>
+              <b id="m-cf-kpi-saldo">$ 0,00</b>
+              <small id="m-cf-kpi-saldo-sub">0 activas</small>
+            </div>
+            <div class="m-card cf-kpi-card">
+              <span class="m-card-sub">Fijos / año</span>
+              <b id="m-cf-kpi-anual">$ 0,00</b>
+              <small id="m-cf-kpi-anual-sub">0 activos</small>
+            </div>
+          </div>
+
+          <div class="m-card">
+            <div class="m-row-between">
+              <span class="m-card-title">Proyección 6 meses</span>
+              <span class="m-card-sub" id="m-cf-proj-sub">ARS</span>
+            </div>
+            <div class="cf-proj-bars" id="m-cf-proj-bars"></div>
+            <div class="cf-legend-m">
+              <span><i style="background:#818cf8"></i>Cuotas</span>
+              <span><i style="background:rgba(255,255,255,0.38)"></i>Suscripciones</span>
+            </div>
+          </div>
+
           <div class="m-row-between">
-            <div>
-              <div class="m-card-sub">Balance del mes (ARS)</div>
-              <div class="fin-big-bal" id="fin-bal-val">$ 0,00</div>
-            </div>
-            <div class="fin-sync-state" id="fin-sync-state"></div>
-          </div>
-          <div class="fin-kpis">
-            <div class="fin-kpi">
-              <span class="m-card-sub">Ingresos</span>
-              <b class="fin-up" id="fin-in-val">$ 0,00</b>
-            </div>
-            <div class="fin-kpi">
-              <span class="m-card-sub">Gastos</span>
-              <b class="fin-down" id="fin-out-val">$ 0,00</b>
+            <span class="m-card-title">Compras en cuotas</span>
+            <div class="m-row" style="gap:6px">
+              <div class="m-seg" id="m-cf-cuotas-seg" style="width:auto">
+                <button type="button" class="active" data-f="activas" onclick="App.setFinCuotasFilter('activas')">Activas</button>
+                <button type="button" data-f="finalizadas" onclick="App.setFinCuotasFilter('finalizadas')">Listas</button>
+              </div>
+              <button type="button" class="m-btn m-btn-sm" onclick="App.openFinCuotaSheet(null)">+ Cuota</button>
             </div>
           </div>
-          <div class="fin-cats-bar" id="fin-cats-bar"></div>
+          <div class="cf-list-m" id="m-cf-cuotas-list"></div>
+
+          <div class="m-row-between" style="margin-top:4px">
+            <span class="m-card-title">Suscripciones y fijos</span>
+            <div class="m-row" style="gap:6px">
+              <div class="m-seg" id="m-cf-subs-seg" style="width:auto">
+                <button type="button" class="active" data-f="activas" onclick="App.setFinSubsFilter('activas')">Activas</button>
+                <button type="button" data-f="pausadas" onclick="App.setFinSubsFilter('pausadas')">Pausadas</button>
+              </div>
+              <button type="button" class="m-btn m-btn-sm" onclick="App.openFinSubSheet(null)">+ Fijo</button>
+            </div>
+          </div>
+          <div class="cf-list-m" id="m-cf-subs-list"></div>
         </div>
 
-        <div class="m-row" style="gap:8px">
-          <input type="search" class="m-input" id="fin-search" placeholder="Buscar movimiento..." oninput="App.renderFinanzas()">
-        </div>
+        <!-- SUBVISTA 3: PLAN DE AHORRO -->
+        <div class="fin-sv-wrap" id="fin-sv-plan" hidden>
+          <div class="m-card" id="m-plan-donut-card">
+            <div class="m-row-between">
+              <div>
+                <div class="m-card-title">Distribución del mes</div>
+                <div class="m-card-sub" id="m-plan-ratio-lbl">50 / 30 / 20</div>
+              </div>
+              <button type="button" class="m-btn m-btn-sm" id="m-plan-cfg-toggle" onclick="App.toggleFinPlanCfg()">Configurar</button>
+            </div>
+            <div class="m-plan-donut-wrap" id="m-plan-donut"></div>
+          </div>
 
-        <div class="m-chips" id="fin-filter-chips">
-          <button type="button" class="m-chip active" data-f="all" onclick="App.setFinFilter('all')">Todos</button>
-          <button type="button" class="m-chip" data-f="Gasto" onclick="App.setFinFilter('Gasto')">Gastos</button>
-          <button type="button" class="m-chip" data-f="Ingreso" onclick="App.setFinFilter('Ingreso')">Ingresos</button>
-          <button type="button" class="m-chip" data-f="Transferencia" onclick="App.setFinFilter('Transferencia')">Transferencias</button>
-        </div>
+          <div class="cf-list-m" id="m-plan-cards"></div>
 
-        <div class="fin-list" id="fin-list"></div>
+          <div class="m-card" id="m-plan-cfg-card" hidden>
+            <div class="m-row-between">
+              <span class="m-card-title">Ajustar plan de ahorro</span>
+              <div class="m-row" style="gap:5px">
+                <button type="button" class="m-chip" onclick="App.applyFinPlanPreset(50,30,20)">50/30/20</button>
+                <button type="button" class="m-chip" onclick="App.applyFinPlanPreset(60,20,20)">60/20/20</button>
+                <button type="button" class="m-chip" onclick="App.applyFinPlanPreset(70,20,10)">70/20/10</button>
+              </div>
+            </div>
+            <div class="m-3col">
+              <div class="m-field"><label for="m-plan-p-N">Nec. %</label><input type="number" class="m-input" id="m-plan-p-N" min="0" max="100"></div>
+              <div class="m-field"><label for="m-plan-p-D">Des. %</label><input type="number" class="m-input" id="m-plan-p-D" min="0" max="100"></div>
+              <div class="m-field"><label for="m-plan-p-A">Aho. %</label><input type="number" class="m-input" id="m-plan-p-A" min="0" max="100"></div>
+            </div>
+            <div class="m-2col">
+              <div class="m-field">
+                <label for="m-plan-base">Base de cálculo</label>
+                <select class="m-select" id="m-plan-base" onchange="App.onFinPlanBaseChange()">
+                  <option value="ingresos">Ingresos del mes</option>
+                  <option value="fija">Monto fijo</option>
+                </select>
+              </div>
+              <div class="m-field" id="m-plan-fija-wrap" hidden>
+                <label for="m-plan-fija">Monto base</label>
+                <input type="number" class="m-input" id="m-plan-fija" min="0" step="100" placeholder="0">
+              </div>
+            </div>
+            <div class="m-feedback" id="m-plan-cfg-err"></div>
+            <div class="m-row" style="justify-content:flex-end">
+              <button type="button" class="m-btn m-btn-primary m-btn-sm" id="m-plan-save-btn" onclick="App.saveFinPlanCfg()">Guardar plan en Sheets</button>
+            </div>
+            <div style="border-top:1px solid var(--line);padding-top:10px">
+              <div class="m-card-sub" style="margin-bottom:8px">Clasificación de categorías de gasto</div>
+              <div class="m-plan-map" id="m-plan-map"></div>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- ═══ TAB 4: NOTAS — MOSAICO BENTO DE 2 COLUMNAS ═══ -->
@@ -1296,6 +1415,144 @@
       <div class="m-row" style="justify-content:flex-end;margin-top:6px">
         <button type="button" class="m-btn m-btn-sm" onclick="App.resolveConfirm(false)">Cancelar</button>
         <button type="button" class="m-btn m-btn-danger m-btn-sm" id="sh-cf-ok" onclick="App.resolveConfirm(true)">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET: CUOTA -->
+  <div class="m-sheet-backdrop" id="sheet-fin-cuota" hidden onclick="if(event.target===this)App.closeSheet('sheet-fin-cuota')">
+    <div class="m-sheet">
+      <div class="m-sheet-handle"></div>
+      <div class="m-sheet-hdr">
+        <span class="m-sheet-title" id="sh-cuo-header">Nueva compra en cuotas</span>
+        <button type="button" class="m-icon-btn sm" onclick="App.closeSheet('sheet-fin-cuota')" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="m-field">
+        <label for="sh-cuo-desc">Descripción</label>
+        <input type="text" class="m-input" id="sh-cuo-desc" placeholder="ej: Zapatillas, Notebook, Seguro...">
+      </div>
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-cuo-total">Monto total</label>
+          <input type="number" class="m-input" id="sh-cuo-total" min="0" step="0.01" placeholder="0.00" oninput="App.syncFinCuotaCalc('total')">
+        </div>
+        <div class="m-field">
+          <label for="sh-cuo-valor">Valor cuota</label>
+          <input type="number" class="m-input" id="sh-cuo-valor" min="0" step="0.01" placeholder="0.00" oninput="App.syncFinCuotaCalc('valor')">
+        </div>
+      </div>
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-cuo-cant">Cantidad de cuotas</label>
+          <input type="number" class="m-input" id="sh-cuo-cant" min="1" max="120" value="3" oninput="App.syncFinCuotaCalc('cant')">
+        </div>
+        <div class="m-field">
+          <label for="sh-cuo-inicio">Mes 1.ª cuota</label>
+          <input type="month" class="m-input" id="sh-cuo-inicio">
+        </div>
+      </div>
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-cuo-tarjeta">Tarjeta / Cuenta</label>
+          <input type="text" class="m-input" id="sh-cuo-tarjeta" placeholder="Tarjeta de crédito">
+        </div>
+        <div class="m-field">
+          <label for="sh-cuo-moneda">Moneda</label>
+          <select class="m-select" id="sh-cuo-moneda"><option>ARS</option><option>USD</option><option>EUR</option></select>
+        </div>
+      </div>
+      <div class="m-field">
+        <label for="sh-cuo-cat">Categoría</label>
+        <select class="m-select" id="sh-cuo-cat"></select>
+      </div>
+      <div class="m-field">
+        <label for="sh-cuo-notas">Notas</label>
+        <input type="text" class="m-input" id="sh-cuo-notas" placeholder="Opcional">
+      </div>
+      <div class="m-feedback err" id="sh-cuo-err" hidden></div>
+      <div class="m-row-between">
+        <button type="button" class="m-btn m-btn-danger m-btn-sm" id="sh-cuo-del" onclick="App.deleteFinCuotaSheet()" hidden>Eliminar</button>
+        <div class="m-row" style="margin-left:auto">
+          <button type="button" class="m-btn m-btn-sm" onclick="App.closeSheet('sheet-fin-cuota')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary m-btn-sm" id="sh-cuo-save-btn" onclick="App.saveFinCuotaSheet()">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET: SUSCRIPCIÓN / GASTO FIJO -->
+  <div class="m-sheet-backdrop" id="sheet-fin-sub" hidden onclick="if(event.target===this)App.closeSheet('sheet-fin-sub')">
+    <div class="m-sheet">
+      <div class="m-sheet-handle"></div>
+      <div class="m-sheet-hdr">
+        <span class="m-sheet-title" id="sh-sub-header">Nueva suscripción o fijo</span>
+        <button type="button" class="m-icon-btn sm" onclick="App.closeSheet('sheet-fin-sub')" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="m-field">
+        <label for="sh-sub-nombre">Nombre</label>
+        <input type="text" class="m-input" id="sh-sub-nombre" placeholder="ej: Spotify, Internet, Gimnasio">
+      </div>
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-sub-monto">Monto</label>
+          <input type="number" class="m-input" id="sh-sub-monto" min="0" step="0.01" placeholder="0.00">
+        </div>
+        <div class="m-field">
+          <label for="sh-sub-moneda">Moneda</label>
+          <select class="m-select" id="sh-sub-moneda"><option>ARS</option><option>USD</option><option>EUR</option></select>
+        </div>
+      </div>
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-sub-frec">Frecuencia</label>
+          <select class="m-select" id="sh-sub-frec">
+            <option value="mensual">Mensual</option>
+            <option value="anual">Anual</option>
+          </select>
+        </div>
+        <div class="m-field">
+          <label for="sh-sub-dia">Día de cobro (1–31)</label>
+          <input type="number" class="m-input" id="sh-sub-dia" min="1" max="31" value="1">
+        </div>
+      </div>
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-sub-cuenta">Cuenta / Tarjeta</label>
+          <input type="text" class="m-input" id="sh-sub-cuenta" placeholder="Mercado Pago">
+        </div>
+        <div class="m-field">
+          <label for="sh-sub-medio">Medio</label>
+          <select class="m-select" id="sh-sub-medio"></select>
+        </div>
+      </div>
+      <div class="m-2col">
+        <div class="m-field">
+          <label for="sh-sub-cat">Categoría</label>
+          <select class="m-select" id="sh-sub-cat"></select>
+        </div>
+        <div class="m-field">
+          <label for="sh-sub-estado">Estado</label>
+          <select class="m-select" id="sh-sub-estado">
+            <option value="activa">Activa</option>
+            <option value="pausada">Pausada</option>
+          </select>
+        </div>
+      </div>
+      <div class="m-field">
+        <label for="sh-sub-notas">Notas</label>
+        <input type="text" class="m-input" id="sh-sub-notas" placeholder="Opcional">
+      </div>
+      <div class="m-feedback err" id="sh-sub-err" hidden></div>
+      <div class="m-row-between">
+        <button type="button" class="m-btn m-btn-danger m-btn-sm" id="sh-sub-del" onclick="App.deleteFinSubSheet()" hidden>Eliminar</button>
+        <div class="m-row" style="margin-left:auto">
+          <button type="button" class="m-btn m-btn-sm" onclick="App.closeSheet('sheet-fin-sub')">Cancelar</button>
+          <button type="button" class="m-btn m-btn-primary m-btn-sm" id="sh-sub-save-btn" onclick="App.saveFinSubSheet()">Guardar</button>
+        </div>
       </div>
     </div>
   </div>
