@@ -4132,6 +4132,16 @@
   }
 
   // ── Sincronización con Widgets nativos y Recordatorios locales ─────────
+  function formatMoneyCompact(n, moneda) {
+    const val = Number(n) || 0;
+    const neg = val < 0 ? '-' : '';
+    const abs = Math.abs(val);
+    const pref = moneda && moneda !== 'ARS' ? `${moneda} ` : '$';
+    if (abs >= 1000000) return `${neg}${pref}${(abs / 1000000).toFixed(1).replace('.', ',')}M`;
+    if (abs >= 10000) return `${neg}${pref}${Math.round(abs / 1000)}k`;
+    return `${neg}${pref}${Math.round(abs).toLocaleString('es-AR')}`;
+  }
+
   function buildWidgetSnapshot() {
     const now = new Date();
     const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -4146,18 +4156,30 @@
       });
     }
     const bal = ing - gas;
+    const totalFlow = ing + gas;
+    const finIncomeRatio = totalFlow > 0 ? Math.max(4, Math.min(96, Math.round((ing / totalFlow) * 100))) : 50;
+
     const pendTk = tasks.todo.length + tasks.doing.length;
     const hoyK = dateKey(now);
     const acts = itinOrdered(itinActivitiesOf(hoyK));
     const hechos = new Set(itinerario.checks[hoyK] || []);
     const hechasCnt = acts.filter(a => hechos.has(a.id)).length;
+    const itinTotal = acts.length;
+    const itinPct = itinTotal > 0 ? Math.round((hechasCnt / itinTotal) * 100) : 0;
+
     const nowMin = now.getHours() * 60 + now.getMinutes();
     const nextAct = acts.find(a => !hechos.has(a.id) && (!a.hora || timeToMin(a.hora) >= nowMin - 15))
       || acts.find(a => !hechos.has(a.id));
 
     let nextItin = 'Itinerario al día';
-    if (!acts.length) nextItin = 'Sin actividades programadas hoy';
-    else if (nextAct) nextItin = `Próximo: ${nextAct.hora ? nextAct.hora + ' · ' : ''}${nextAct.texto}`;
+    let nextItinShort = 'Día completo';
+    if (!itinTotal) {
+      nextItin = 'Sin actividades programadas hoy';
+      nextItinShort = 'Día libre';
+    } else if (nextAct) {
+      nextItin = `Próximo: ${nextAct.hora ? nextAct.hora + ' · ' : ''}${nextAct.texto}`;
+      nextItinShort = `${nextAct.hora ? nextAct.hora + ' · ' : ''}${nextAct.texto}`;
+    }
 
     const liveSeg = timerCurrentSec();
     const jornadaTxt = enEstado === 'corriendo'
@@ -4166,18 +4188,142 @@
 
     const hh = String(now.getHours()).padStart(2, '0');
     const mm = String(now.getMinutes()).padStart(2, '0');
+    const diasCort = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    const todayLabel = `${diasCort[now.getDay()]} ${now.getDate()}`;
+
+    const orbBadge = pendTk > 0
+      ? `${pendTk} ${pendTk === 1 ? 'pendiente' : 'pendientes'}`
+      : (itinTotal > hechasCnt ? `${itinTotal - hechasCnt} hoy` : 'Todo al día');
+
+    const pulseFooter = nextAct
+      ? `${pendTk} ${pendTk === 1 ? 'tarea' : 'tareas'} · ${nextAct.hora || nextAct.texto}`
+      : `${pendTk} ${pendTk === 1 ? 'tarea' : 'tareas'} · ${itinTotal ? `${hechasCnt}/${itinTotal} hoy` : 'Día libre'}`;
+
+    // Días del mes actual con actividades para el Widget Calendario (2x2)
+    const calendarEventDays = [];
+    const daysInMo = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    for (let dayNum = 1; dayNum <= daysInMo; dayNum++) {
+      const dk = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+      if (itinActivitiesOf(dk).length > 0) calendarEventDays.push(dayNum);
+    }
+
+    // Nota fijada principal (o la más reciente si no hay fijadas) para Widget Nota (2x2)
+    const sortedNt = notesSorted();
+    const featNote = sortedNt.find(n => n.pinned) || sortedNt[0] || null;
+    const pinnedNoteId = featNote ? featNote.id : '';
+    const pinnedNoteTitle = featNote ? (featNote.title || 'Sin título') : 'Sin nota fijada';
+    const pinnedNoteTag = featNote ? (featNote.tag || (featNote.pinned ? 'Fijada' : 'Nota')) : 'Nota';
+    const pinnedNoteBody = featNote
+      ? String(featNote.body || '')
+          .replace(/```[\s\S]*?```/g, '[código]')
+          .replace(/^\s*-\s*\[[xX]\]\s*/gm, '✓ ')
+          .replace(/^\s*-\s*\[ \]\s*/gm, '○ ')
+          .replace(/[#*_`>]/g, '')
+          .trim()
+          .slice(0, 220) || 'Nota vacía'
+      : 'Fijá una nota en Kury para verla directo en tu escritorio.';
+
+    // Top 5 tareas pendientes para Widget Lista de Tareas (4x2)
+    const prioOrd = { high: 0, med: 1, low: 2 };
+    const pendSorted = [
+      ...tasks.doing.map(t => ({ t, col: 'doing' })),
+      ...tasks.todo.map(t => ({ t, col: 'todo' })),
+    ].sort((a, b) => {
+      const ua = (a.t.due && a.t.due <= hoyK) ? 0 : 1;
+      const ub = (b.t.due && b.t.due <= hoyK) ? 0 : 1;
+      return (ua - ub) || ((prioOrd[a.t.priority] ?? 1) - (prioOrd[b.t.priority] ?? 1));
+    });
+    const pendingTasks = pendSorted.slice(0, 5).map(({ t }) => {
+      const bd = taskDueBadge(t.due);
+      return {
+        id: t.id,
+        title: t.title || 'Sin título',
+        priority: t.priority || 'med',
+        dueText: bd ? bd.txt : '',
+      };
+    });
 
     return {
       finBalance: finIsConfigured() ? formatMoney(bal, 'ARS') : 'Sin conectar',
+      finBalanceShort: finIsConfigured() ? formatMoneyCompact(bal, 'ARS') : 'Configurar',
       finNegative: finIsConfigured() && bal < 0,
       finSub: finIsConfigured() ? `Balance de ${MESES[now.getMonth()]}` : 'Tocá para configurar',
+      finIncomeShort: finIsConfigured() ? `↑ ${formatMoneyCompact(ing, 'ARS')}` : '↑ —',
+      finExpenseShort: finIsConfigured() ? `↓ ${formatMoneyCompact(gas, 'ARS')}` : '↓ —',
+      finIncomeRatio,
+      finHasData: finIsConfigured() && totalFlow > 0,
+      tasksCount: pendTk,
       tasksText: `${pendTk} ${pendTk === 1 ? 'tarea' : 'tareas'}`,
-      itinSub: acts.length ? `Itinerario ${hechasCnt}/${acts.length} hoy` : 'Día libre hoy',
+      pendingTasks,
+      itinSub: itinTotal ? `Itinerario ${hechasCnt}/${itinTotal} hoy` : 'Día libre hoy',
+      itinDone: hechasCnt,
+      itinTotal,
+      itinPct,
       nextItin,
+      nextItinShort,
+      calendarEventDays,
+      pinnedNoteId,
+      pinnedNoteTitle,
+      pinnedNoteTag,
+      pinnedNoteBody,
+      orbBadge,
+      pulseFooter,
+      todayLabel,
       jornadaText: jornadaTxt,
       jornadaActive: enEstado !== 'detenido',
+      jornadaState: enEstado,
+      jornadaBaseSeg: enBaseSeg,
+      jornadaStartMs: enStartMs || 0,
       updatedAt: `${hh}:${mm}`,
     };
+  }
+
+  function applyNativeWidgetMutations(mutations) {
+    if (!Array.isArray(mutations) || !mutations.length) return;
+    let changedData = false;
+    let changedTimer = false;
+
+    mutations.forEach(m => {
+      if (!m || typeof m !== 'object') return;
+      if (m.type === 'complete_task' && m.id) {
+        for (const col of ['doing', 'todo']) {
+          const idx = tasks[col].findIndex(t => t.id === m.id);
+          if (idx >= 0) {
+            const [item] = tasks[col].splice(idx, 1);
+            item.prevCol = col;
+            item.updatedAt = nowIso();
+            tasks.done.unshift(item);
+            changedData = true;
+            break;
+          }
+        }
+      } else if (m.type === 'timer_sync' && m.state) {
+        enEstado = m.state === 'corriendo' ? 'corriendo' : (m.state === 'pausado' ? 'pausado' : 'detenido');
+        enBaseSeg = Math.max(0, Number(m.baseSeg) || 0);
+        enStartMs = (enEstado === 'corriendo' && m.startMs) ? Number(m.startMs) : null;
+        if (enEstado !== 'detenido' && !enInicioIso) enInicioIso = nowIso();
+        if (enEstado === 'corriendo') startTimerInterval();
+        else clearInterval(enTickTimer);
+        saveActiveTimerLocal();
+        changedTimer = true;
+      }
+    });
+
+    if (changedData) {
+      persistAll();
+    } else if (changedTimer) {
+      syncTimerUI();
+      renderActiveViews();
+    }
+  }
+
+  function openPinnedNote() {
+    const sortedNt = notesSorted();
+    const feat = sortedNt.find(n => n.pinned) || sortedNt[0] || null;
+    switchTab('notas');
+    if (feat) {
+      setTimeout(() => openNoteEditor(feat.id, false), 80);
+    }
   }
 
   function syncWidgetsAndReminders() {
@@ -4269,7 +4415,7 @@
   global.App = {
     switchTab, openSub, openSheet, closeSheet, resolveConfirm,
     focusBotInput, clearBotChat, botQuickPrompt, botSendText, botPickFile, botHandleFile, botHandleSharedFile, botRemoveAttachment, botToggleMic,
-    enterBotExpanded, exitBotExpanded, onBotInputFocus, onBotInputTyping, openImgLightbox, closeImgLightbox, showToast, syncWidgetsAndReminders,
+    enterBotExpanded, exitBotExpanded, onBotInputFocus, onBotInputTyping, openImgLightbox, closeImgLightbox, showToast, syncWidgetsAndReminders, applyNativeWidgetMutations, openPinnedNote,
     finMoveMonth, finLoad, setFinFilter, renderFinanzas, openFinConfigSheet, saveFinConfig, clearFinConfig, openFinMovSheet, onFinTipoChange, saveFinMovSheet, deleteFinMovSheet,
     toggleTaskSearch, setTaskCol, setTaskFilter, renderTareas, quickAddTask, openTaskSheet, saveTaskSheet, deleteTaskFromSheet, clearDoneTasks,
     itinMoveWeek, itinGoToday, openItinSheet, onItinRepChange, saveItinSheet, requestDeleteItin, confirmDeleteItin,

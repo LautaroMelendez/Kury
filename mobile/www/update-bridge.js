@@ -46,7 +46,7 @@
     if (global.__kuryNativeVersion) {
       return String(global.__kuryNativeVersion).replace(/^v/i, '').trim();
     }
-    return '1.1.0';
+    return '1.2.0';
   }
 
   function parseSemver(verStr) {
@@ -119,7 +119,7 @@
         '  </div>',
         '  <div class="kupd-body">',
         '    <div class="kupd-badge-row">',
-        '      <span class="kupd-ver-pill" id="kupd-ver-pill">v1.1.0 → v1.1.1</span>',
+        '      <span class="kupd-ver-pill" id="kupd-ver-pill">v1.2.0 → v1.2.1</span>',
         '      <span class="kupd-size" id="kupd-size"></span>',
         '    </div>',
         '    <div class="kupd-notes" id="kupd-notes">Mejoras de rendimiento y nuevas funciones en Kury Mobile.</div>',

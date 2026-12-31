@@ -170,6 +170,7 @@
         }
       }
       backgroundedAt = 0;
+      consumeWidgetMutations();
       checkPendingNativeActions();
     }
   }
@@ -378,6 +379,12 @@
       setTimeout(() => { if (typeof App.botPickFile === 'function') App.botPickFile(); }, 180);
       return;
     }
+    if (act === 'open_voice') {
+      App.switchTab('dashboard');
+      if (typeof App.enterBotExpanded === 'function') App.enterBotExpanded(false);
+      setTimeout(() => { if (typeof App.botToggleMic === 'function') App.botToggleMic(); }, 260);
+      return;
+    }
     if (act === 'open_new_mov') {
       App.switchTab('finanzas');
       setTimeout(() => { if (typeof App.openFinMovSheet === 'function') App.openFinMovSheet(null); }, 150);
@@ -404,9 +411,30 @@
       App.openSub('entrada');
       return;
     }
+    if (act === 'open_pinned_note') {
+      if (typeof App.openPinnedNote === 'function') App.openPinnedNote();
+      else App.switchTab('notas');
+      return;
+    }
+    if (act === 'open_cuenta') {
+      App.openSub('cuenta');
+      return;
+    }
     if (act === 'open_dashboard') {
       App.switchTab('dashboard');
     }
+  }
+
+  function consumeWidgetMutations() {
+    if (!global.KuryWidgetNative || typeof global.KuryWidgetNative.consumePendingWidgetMutations !== 'function') return;
+    try {
+      const raw = global.KuryWidgetNative.consumePendingWidgetMutations();
+      if (!raw || raw === '[]') return;
+      const list = JSON.parse(raw);
+      if (Array.isArray(list) && list.length && global.App && typeof global.App.applyNativeWidgetMutations === 'function') {
+        global.App.applyNativeWidgetMutations(list);
+      }
+    } catch (_) {}
   }
 
   function checkPendingNativeActions() {
@@ -482,6 +510,26 @@
       '  </div>',
       '  <div class="m-row" style="justify-content:flex-end;margin-top:2px">',
       '    <button type="button" class="m-btn m-btn-sm" id="cfg-nt-test-btn">Probar aviso</button>',
+      '  </div>',
+      '</div>',
+
+      // Card C: Widgets (Clima y Música)
+      '<div class="m-card" id="cfg-widgets-card">',
+      '  <div>',
+      '    <div class="m-card-title">Widgets (Clima y Música)</div>',
+      '    <div class="m-card-sub">Configurá tu ciudad para el clima y el acceso a Spotify / YouTube Music</div>',
+      '  </div>',
+      '  <div class="m-field">',
+      '    <label for="cfg-weather-city">Ciudad para widgets de Clima y Reloj</label>',
+      '    <div class="m-row">',
+      '      <input type="text" class="m-input" id="cfg-weather-city" placeholder="ej: Colón, Entre Ríos">',
+      '      <button type="button" class="m-btn m-btn-primary m-btn-sm" id="cfg-weather-save-btn">Guardar</button>',
+      '    </div>',
+      '  </div>',
+      '  <div class="m-feedback" id="cfg-weather-fb"></div>',
+      '  <div class="m-row-between" style="padding-top:6px;border-top:1px solid var(--line)">',
+      '    <div class="m-switch-txt"><b>Control de Música (4×2)</b><span id="cfg-music-status">Verificando permiso...</span></div>',
+      '    <button type="button" class="m-btn m-btn-sm" id="cfg-music-perm-btn">Configurar</button>',
       '  </div>',
       '</div>',
     ].join('\n');
@@ -584,6 +632,71 @@
         }
       };
     }
+
+    // Clima: leer ciudad actual
+    const wInp = $('cfg-weather-city');
+    const wFb = $('cfg-weather-fb');
+    const wBtn = $('cfg-weather-save-btn');
+    try {
+      const savedW = global.localStorage.getItem('kury_mobile_weather_city_v1') || '';
+      if (wInp && savedW) wInp.value = savedW;
+    } catch (_) {}
+
+    if (wBtn && wInp) {
+      wBtn.onclick = async () => {
+        const q = wInp.value.trim();
+        if (!q) { toast('Escribí una ciudad'); return; }
+        wBtn.disabled = true;
+        wBtn.textContent = 'Buscando...';
+        if (wFb) { wFb.className = 'm-feedback'; wFb.textContent = 'Buscando coordenadas en Open-Meteo...'; }
+        try {
+          const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(q) + '&count=1&language=es&format=json');
+          const d = await r.json();
+          const hit = d && Array.isArray(d.results) && d.results[0];
+          if (!hit) throw new Error('No encontré esa ciudad. Probá con nombre y provincia/país.');
+          const label = hit.name + (hit.admin1 ? ', ' + hit.admin1 : '');
+          global.localStorage.setItem('kury_mobile_weather_city_v1', label);
+          wInp.value = label;
+          if (global.KuryWidgetNative && typeof global.KuryWidgetNative.setWeatherConfig === 'function') {
+            global.KuryWidgetNative.setWeatherConfig(label, Number(hit.latitude), Number(hit.longitude));
+          }
+          if (wFb) { wFb.className = 'm-feedback ok'; wFb.textContent = 'Clima configurado para ' + label + '.'; }
+          toast('Clima actualizado');
+        } catch (err) {
+          if (wFb) { wFb.className = 'm-feedback err'; wFb.textContent = String(err.message || err); }
+        } finally {
+          wBtn.disabled = false;
+          wBtn.textContent = 'Guardar';
+        }
+      };
+    }
+
+    // Música: estado de acceso a notificaciones
+    const mStat = $('cfg-music-status');
+    const mBtn = $('cfg-music-perm-btn');
+    let mediaOk = false;
+    try {
+      if (global.KuryWidgetNative && typeof global.KuryWidgetNative.isMediaAccessEnabled === 'function') {
+        mediaOk = !!global.KuryWidgetNative.isMediaAccessEnabled();
+      }
+    } catch (_) {}
+    if (mStat) {
+      mStat.textContent = !global.KuryWidgetNative
+        ? 'Disponible en la app Android'
+        : (mediaOk ? 'Activo · lee Spotify, YouTube Music y más' : 'Activá Kury en Acceso a notificaciones (Android 13+: Permitir config. restringida)');
+    }
+    if (mBtn) {
+      mBtn.textContent = mediaOk ? 'Ajustes' : 'Activar';
+      mBtn.className = mediaOk ? 'm-btn m-btn-sm' : 'm-btn m-btn-primary m-btn-sm';
+      mBtn.onclick = () => {
+        if (global.KuryWidgetNative && typeof global.KuryWidgetNative.openMediaAccessSettings === 'function') {
+          suppressNextLockOnce();
+          global.KuryWidgetNative.openMediaAccessSettings();
+        } else {
+          toast('Disponible solo en Android');
+        }
+      };
+    }
   }
 
   // ── EXPORTS & BOOT ─────────────────────────────────────────────────────
@@ -626,7 +739,10 @@
     }
 
     global.__kuryNativeFeaturesReady = true;
-    setTimeout(checkPendingNativeActions, 220);
+    setTimeout(() => {
+      consumeWidgetMutations();
+      checkPendingNativeActions();
+    }, 220);
   }
 
   if (document.readyState === 'loading') {
